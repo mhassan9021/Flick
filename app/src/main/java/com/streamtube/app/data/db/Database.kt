@@ -424,8 +424,14 @@ interface FeedDao {
     suspend fun pruneOlderThan(before: Long)
 }
 
+data class ActiveTransfer(val id: Long, val title: String, val status: String, val progress: Float)
+
 @Dao
 interface DownloadDao {
+    // The navigation indicator needs no thumbnails, download plans or completed history.
+    @Query("SELECT id, title, status, progress FROM downloads WHERE status IN ('running', 'merging') ORDER BY id LIMIT 2")
+    fun transfers(): Flow<List<ActiveTransfer>>
+
     @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
     fun all(): Flow<List<DownloadEntity>>
 
