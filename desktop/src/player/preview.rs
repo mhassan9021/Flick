@@ -218,7 +218,11 @@ impl Preview {
             opts.push(("http-proxy", proxy.as_str()));
         }
         let m = Mpv::new(&opts, move |ev| {
-            let _ = tx.unbounded_send(ev);
+            // The preview reads position and duration from mpv's own snapshot.
+            // Other property updates need no message or UI wakeup.
+            if matches!(&ev, MpvEvent::Frame | MpvEvent::PlaybackRestart | MpvEvent::Shutdown) {
+                let _ = tx.unbounded_send(ev);
+            }
         })
         .ok()?;
         m.set_render_size(640, 360);
@@ -229,7 +233,10 @@ impl Preview {
             while let Some(ev) = rx.next().await {
                 let mut frame = false;
                 let mut started = false;
-                for e in std::iter::once(ev).chain(std::iter::from_fn(|| rx.try_recv().ok())) {
+                const MAX_BURST: usize = 64;
+                let mut received = 0;
+                for e in std::iter::once(ev).chain(std::iter::from_fn(|| rx.try_recv().ok())).take(MAX_BURST) {
+                    received += 1;
                     match e {
                         MpvEvent::Frame => frame = true,
                         MpvEvent::PlaybackRestart => started = true,
@@ -247,6 +254,9 @@ impl Preview {
                 });
                 if ok.is_err() {
                     break;
+                }
+                if received == MAX_BURST {
+                    cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
                 }
             }
         })

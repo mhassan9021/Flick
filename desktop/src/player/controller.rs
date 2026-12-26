@@ -763,12 +763,17 @@ impl Player {
                 cx.spawn(async move |this, cx| {
                     use futures::StreamExt;
                     let mut rx = rx;
+                    // A busy engine can keep rx ready indefinitely. Give the window
+                    // a turn between bursts without reordering or dropping events.
+                    const MAX_BURST: usize = 64;
+                    let mut remaining = MAX_BURST;
                     while let Some(ev) = rx.next().await {
-                        // coalesce queued events
                         let mut batch = vec![ev];
-                        while let Ok(e) = rx.try_recv() {
+                        while batch.len() < remaining {
+                            let Ok(e) = rx.try_recv() else { break };
                             batch.push(e);
                         }
+                        remaining -= batch.len();
                         let ok = this
                             .update(cx, |p, cx| {
                                 if p.engine_generation != generation { return false; }
@@ -780,6 +785,10 @@ impl Player {
                             .unwrap_or(false);
                         if !ok {
                             break;
+                        }
+                        if remaining == 0 {
+                            cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
+                            remaining = MAX_BURST;
                         }
                     }
                 })
