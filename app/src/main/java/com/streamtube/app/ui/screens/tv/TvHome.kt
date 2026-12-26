@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamtube.app.R
 import com.streamtube.app.data.model.VideoItem
@@ -57,7 +56,6 @@ import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.Poster
-import com.streamtube.app.ui.components.VideoThumbnail
 import com.streamtube.app.ui.components.WovenIcon
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.home.HomeTab
@@ -84,7 +82,8 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
     val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     // Every place fits on the screen, whatever the interface size.
-    val row = ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - edgeY * 2 - 28.dp) / entries.size - 5.dp).coerceIn(28.dp, 46.dp)
+    val transfers = rememberTvTransfers()
+    val row = ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - edgeY * 2 - 28.dp) / (entries.size + if (transfers.any) 1 else 0) - 5.dp).coerceIn(28.dp, 46.dp)
     Column(
         modifier.fillMaxHeight().width(edgeX + width + if (reached) 40.dp else 14.dp)
             .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
@@ -123,6 +122,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
                 }
             }
         }
+        TvTransferEntry(transfers, open, row, Modifier.width(width - 12.dp))
     }
 }
 
@@ -240,17 +240,22 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
         }
         Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
         video.let { v ->
+            // With a large interface there is only room for the name and its line, clear of the bar.
+            val tight = textHeight - TvBarHeight < 112.dp
             Box(Modifier.fillMaxSize()) {
-                if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = LocalTvRail.current + 22.dp, top = 30.dp, bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
-                    if (v.isLive) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = LocalTvRail.current + 22.dp, bottom = if (tight) 8.dp else 16.dp), verticalArrangement = Arrangement.Bottom) {
+                    if (v.isLive && !tight) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5173F)).padding(horizontal = 8.dp, vertical = 3.dp))
-                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = ((textHeight - TvBarHeight - 73.dp) / 32.dp).toInt().coerceIn(1, 3), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = if (tight) 22.sp else 27.sp, lineHeight = if (tight) 27.sp else 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = ((textHeight - TvBarHeight - 73.dp) / 32.dp).toInt().coerceIn(1, 3), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tight) 0.dp else 8.dp))
                     val res = androidx.compose.ui.platform.LocalContext.current.resources
+                    Row(Modifier.padding(top = if (tight) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvQuality.known(LocalContainer.current, v.id).let { if (it > 0) QualityTag(it, Modifier.padding(end = 10.dp), large = true) }
                     Text(
                         Format.meta(v.channelName, if (v.viewCount < 0) null else if (v.isLive) Format.watching(res, v.viewCount) else Format.views(res, v.viewCount), Format.uploadTime(res, v.uploadedAt, v.uploadedText), Format.duration(v.durationSec)),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text("OK plays  •  hold OK for more", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    if (!tight) Text("OK plays  •  hold OK for more", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -258,13 +263,13 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
 }
 
 @Composable
-private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 10.dp)) {
+private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 8.dp)) {
     val actions = LocalActions.current
     Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(
         Modifier.focusRestorer().focusGroup(),
-        contentPadding = PaddingValues(start = LocalTvRail.current + 22.dp, end = 48.dp, top = 9.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = LocalTvRail.current + 22.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (shelf.videos.isEmpty() && shelf.loading) items(5) {
             Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
@@ -276,67 +281,5 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
                 actions.playVideo(v, shelf.videos, shelf.title)
             }
         }
-    }
-}
-
-/** A video on the TV: it grows and lights up while the remote is on it. */
-@Composable
-fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
-    val actions = LocalActions.current
-    var focused by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 520f), label = "tvCard")
-    val accent = MaterialTheme.colorScheme.primary
-    val focusRim = remember(accent) {
-        Brush.verticalGradient(listOf(Color.White, androidx.compose.ui.graphics.lerp(Color.White, accent, 0.55f), accent))
-    }
-    Column(
-        modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
-            .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
-            .graphicsLayer { scaleX = grow; scaleY = grow }
-            // The glass edge stays inside shelf padding even on large cards. No blur or stacked halos.
-            .drawBehind {
-                if (!focused) return@drawBehind
-                val h = size.width * 9f / 16f
-                val shadow = 4.dp.toPx()
-                val edge = 2.5.dp.toPx()
-                drawRoundRect(
-                    Color.Black.copy(alpha = 0.42f),
-                    androidx.compose.ui.geometry.Offset(-shadow, -shadow),
-                    androidx.compose.ui.geometry.Size(size.width + 2 * shadow, h + 2 * shadow),
-                    androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + shadow),
-                )
-                drawRoundRect(
-                    focusRim,
-                    androidx.compose.ui.geometry.Offset(-edge, -edge),
-                    androidx.compose.ui.geometry.Size(size.width + 2 * edge, h + 2 * edge),
-                    androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + edge),
-                )
-            }
-            // Menu and Info do what holding OK does.
-            .onPreviewKeyEvent {
-                val code = it.nativeKeyEvent.keyCode
-                if (!menu || (code != android.view.KeyEvent.KEYCODE_MENU && code != android.view.KeyEvent.KEYCODE_INFO)) false
-                else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) actions.showVideoMenu(video, playlistId, fromHistory); true }
-            }
-            .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = 16.dp, sink = 0.96f, ring = false),
-    ) {
-        // Read only formats already resolved for playback. A poster's size says nothing about the stream.
-        val details = if (video.id.isBlank()) null else LocalContainer.current.youtube.cachedDetails(video.id)
-        val height = remember(details) {
-            details?.let { d ->
-                (d.videoStreams.asSequence() + d.muxedStreams.asSequence())
-                    .map { if (it.width > 0) minOf(it.width, it.height) else it.height }
-                    .filter { it > 0 }.maxOrNull()
-            }
-        }
-        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress) {
-            if (height != null) Text(
-                "${height}p", color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        Text(video.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, minLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
-        Text(video.channelName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 5.dp))
     }
 }

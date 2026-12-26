@@ -102,7 +102,7 @@ fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
     ) {
         val c = if (focused) MaterialTheme.colorScheme.background else ink
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = c); Spacer(Modifier.width(8.dp)) }
-        Text(label, color = c, fontSize = 14.sp, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

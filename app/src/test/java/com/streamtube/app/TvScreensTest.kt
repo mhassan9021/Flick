@@ -32,7 +32,10 @@ import com.streamtube.app.ui.tvScale
 import androidx.compose.ui.test.performSemanticsAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -259,24 +262,63 @@ class TvScreensTest {
         shot("search_keyboard")
         press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER)
         shot("search_typed")
-        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("gh")).fetchSemanticsNodes().isNotEmpty())
-        // Every row can be reached and left again.
-        press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_UP); assertTrue("a number: ${remoteOn()}", (0..9).any { focused("$it") })
+        assertTrue(written("gh"))
+        // Every row can be reached and left again, straight up and down.
+        press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_UP); assertTrue("a number: ${remoteOn()}", focused("6"))
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; assertTrue("the space bar: ${remoteOn()}", focused("Space"))
-        press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue(focused("Search"))
-        press(KeyEvent.KEYCODE_DPAD_UP); assertTrue("Delete: ${remoteOn()}", focused("Delete"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue(focused("Move left"))
+        repeat(2) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }; assertTrue(focused("Search"))
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_UP) }; press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        repeat(3) { if (!focused("Delete")) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertTrue("Delete: ${remoteOn()}", focused("Delete"))
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("g")).fetchSemanticsNodes().size > 1)
-        repeat(8) { press(KeyEvent.KEYCODE_DPAD_LEFT) }; assertTrue(focused("?123")); press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(written("g"))
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; press(KeyEvent.KEYCODE_DPAD_LEFT)
+        repeat(6) { if (!focused("?123")) press(KeyEvent.KEYCODE_DPAD_LEFT) }; assertTrue(focused("?123")); press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue("signs", compose.onAllNodes(hasContentDescription("€")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("the remote stays on the key: ${remoteOn()}", focused("ABC"))
         shot("search_signs")
+        press(KeyEvent.KEYCODE_DPAD_LEFT); assertTrue("left of the first key is the last: ${remoteOn()}", focused("Search"))
+    }
+
+    private fun written(text: String) = compose.onAllNodes(hasContentDescription("Open system keyboard. $text")).fetchSemanticsNodes().isNotEmpty()
+    private fun use(name: String) { compose.onNode(hasContentDescription(name) and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(200) }
+
+    /** Capitals, accents, the cursor, and Delete that goes on while it is held. */
+    @Test fun writingWithTheRemote() {
+        show("streamtube://open/search")
+        use("Capital letter"); use("H"); use("e"); use("l"); use("l"); use("o")
+        assertTrue("one capital, then small letters", written("Hello"))
+        repeat(2) { use("Move left") }; use("Delete. Hold OK to go on"); assertTrue("at the cursor", written("Helo"))
+        compose.onNode(hasContentDescription("e") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); settle(400)
+        shot("search_accents")
+        assertTrue("the accents take the remote: ${remoteOn()}", focused("é"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(written("Heélo"))
+        assertTrue("back on the letter: ${remoteOn()}", focused("e"))
+        use("Capital letter"); use("Only capital letters"); use("A"); use("B"); shot("search_capitals"); assertTrue(written("HeéABlo"))
+        compose.onNode(hasContentDescription("Delete. Hold OK to go on")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(200)
+        hold(KeyEvent.KEYCODE_DPAD_CENTER, 12); key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER); settle(300)
+        assertTrue("held, it takes all before the cursor", written("lo"))
+        assertTrue("and keeps the remote: ${remoteOn()}", focused("Delete"))
+    }
+
+    /** Right of the keys are the suggestions; left leads back to the very key the remote came from. */
+    @Test fun suggestionsBesideTheKeys() {
+        runBlocking { for (q in listOf("lofi beats", "live football", "london at night")) c.db.misc().addSearch(com.streamtube.app.data.db.SearchQuery(q)) }
+        show("streamtube://open/search"); settle(800)
+        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }; assertTrue("${remoteOn()}", focused("&"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        shot("search_suggestions")
+        assertTrue("on a suggestion: ${remoteOn()}", remoteOn().isNotEmpty() && !focused("&"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue("back on its key: ${remoteOn()}", focused("&"))
     }
 
     /** The results take the whole page; the remote is never lost on the way there, nor back to the keyboard. */
     @Test fun resultsAndBackToTheKeyboard() {
         show("streamtube://open/search")
         for (key in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)) press(key)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertTrue("${remoteOn()}", focused("Search"))
         press(KeyEvent.KEYCODE_DPAD_CENTER); settle(5_000)
         shot("results_page")
@@ -287,7 +329,156 @@ class TvScreensTest {
         assertTrue("Edit can be reached: ${remoteOn()}", focused("Edit"))
         press(KeyEvent.KEYCODE_DPAD_CENTER); settle(600)
         assertTrue("back on the letters: ${remoteOn()}", focused("g"))
-        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("gh")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(written("gh"))
+    }
+
+    /** Nine results, then twelve more: down reaches them, a failure says so and offers another try, and nothing jumps to the first card. */
+    @Test fun moreResultsWithTheRemote() {
+        fun some(n: Int, from: Int) = List(n) { VideoItem("result%05d".format(from + it), "Result ${from + it}", channelName = "Channel", durationSec = 300, thumbnail = "") }
+        val scope = kotlinx.coroutines.MainScope()
+        var asked = 0; val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pager = com.streamtube.app.ui.Pager<com.streamtube.app.data.model.ContentItem>(scope,
+            { com.streamtube.app.data.model.PagedResult(some(9, 1), org.schabi.newpipe.extractor.Page("https://example.com/2")) },
+            { asked++; if (asked == 1) throw java.io.IOException("no network"); answer.await(); com.streamtube.app.data.model.PagedResult(some(12, 10), null) }, { it.key })
+        val vm = com.streamtube.app.ui.screens.search.SearchViewModel(c)
+        fun hidden(name: String) = vm.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST") val results = hidden("_results").get(vm) as MutableStateFlow<com.streamtube.app.ui.ListState<com.streamtube.app.data.model.ContentItem>>
+        @Suppress("UNCHECKED_CAST") (hidden("_submitted").get(vm) as MutableStateFlow<String?>).value = "result"
+        hidden("pager").set(vm, pager)
+        scope.launch { pager.state.collect { results.value = it } }
+        val actions = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.streamtube.app.ui.AppActions::class.java)) { _, m, _ -> if (m.returnType == Boolean::class.javaPrimitiveType) false else null } as com.streamtube.app.ui.AppActions
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalTelevision provides true, androidx.compose.ui.platform.LocalInputModeManager provides remote, com.streamtube.app.ui.LocalContainer provides c,
+                com.streamtube.app.ui.LocalSettings provides c.settings.current, com.streamtube.app.ui.LocalActions provides actions) {
+                com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) { androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) { com.streamtube.app.ui.screens.tv.TvSearchScreen(vm, "result") } }
+            }
+        }
+        pager.load(); settle(1_500)
+        val card = { compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstNotNullOfOrNull { n -> Regex("Result (\\d+)").find(n.config.toString())?.groupValues?.get(1)?.toInt() } }
+        try {
+            assertEquals("the first result has the remote: ${remoteOn()}", 1, card())
+            assertEquals("more was asked for by itself", 1, asked)
+            repeat(6) { if (!focused("Try again")) press(KeyEvent.KEYCODE_DPAD_DOWN) }
+            shot("results_failed")
+            assertTrue("a failure can be reached: ${remoteOn()}", focused("Try again"))
+            press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(2, asked)
+            assertTrue("it keeps the remote while it loads: ${remoteOn()}", focused("Loading more"))
+            answer.complete(Unit); settle(1_000)
+            assertEquals("then the first new one has it: ${remoteOn()}", 10, card())
+            repeat(5) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+            shot("results_more")
+            assertTrue("down goes on through the second page: ${remoteOn()}", (card() ?: 0) >= 18)
+        } finally { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    }
+
+    /** Down on the last row, before the next page is there, waits for it and then goes on. */
+    @Test fun downWaitsForMoreResults() {
+        compose.mainClock.autoAdvance = false
+        val count = androidx.compose.runtime.mutableIntStateOf(9)
+        compose.setContent {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalInputModeManager provides remote, com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides c.settings.current) {
+                val m = com.streamtube.app.ui.screens.tv.rememberTvMore(0, count.intValue, count.intValue == 9, null, count.intValue > 9, {}, {})
+                androidx.compose.foundation.layout.Column {
+                    com.streamtube.app.ui.screens.tv.TvMoreBox(m, androidx.compose.ui.Modifier.weight(1f)) {
+                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(4)) {
+                            items(count.intValue) { i -> com.streamtube.app.ui.screens.tv.TvPill("Item $i", m.cell(i)) {} }
+                        }
+                    }
+                    com.streamtube.app.ui.screens.tv.TvPill("Below") {}
+                }
+            }
+        }
+        settle(500)
+        compose.onNode(hasContentDescription("Item 8")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(200)
+        press(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("it waits: ${remoteOn()}", focused("Item 8"))
+        compose.runOnUiThread { count.intValue = 21 }; settle(600)
+        assertTrue("and goes on: ${remoteOn()}", focused("Item 12"))
+    }
+
+    /** Badges and streams say how sharp a video is; a title never does. */
+    @Test fun qualityUnderTheThumbnails() {
+        com.streamtube.app.data.innertube.QualityBadges.scan("""{"videoRenderer":{"videoId":"${videos[0].id}","badges":[{"metadataBadgeRenderer":{"label":"4K"}}]}}{"videoRenderer":{"videoId":"${videos[1].id}","badges":[{"metadataBadgeRenderer":{"label":"8K"}}]}}{"videoRenderer":{"videoId":"xxxxxxxxxxx","title":"In 4K"}}""")
+        runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
+        show(); settle(1_000)
+        shot("quality")
+        for (name in listOf("4K", "8K")) assertTrue(name, compose.onAllNodes(androidx.compose.ui.test.hasText(name)).fetchSemanticsNodes(false).isNotEmpty() || compose.onAllNodes(androidx.compose.ui.test.hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty())
+    }
+
+    private fun load(title: String, status: String, progress: Float, at: Long = System.currentTimeMillis(), v: VideoItem = videos[2]) = com.streamtube.app.data.db.DownloadEntity(
+        videoId = v.id, title = title, channelName = v.channelName, thumbnail = v.thumbnail, durationSec = 213, audioOnly = false, qualityLabel = "1080p", status = status, progress = progress, totalBytes = 412_000_000, createdAt = at)
+    private fun updating(progress: Float?) {
+        val f = c.updater.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        val release = com.streamtube.app.data.update.AppRelease("2.0.12", "", "app.apk", "https://example.com/app.apk", 48_000_000, "00")
+        @Suppress("UNCHECKED_CAST")
+        (f.get(c.updater) as MutableStateFlow<com.streamtube.app.data.update.UpdateState>).value = if (progress == null) com.streamtube.app.data.update.UpdateState.Idle else com.streamtube.app.data.update.UpdateState.Downloading(release, progress)
+    }
+
+    /** From any page two presses of up lead to what downloads; OK shows it with large rows; done, it leaves by itself. */
+    @Test fun downloadInTheBar() = withDownloads("bar_download")
+
+    /** The same with the largest interface and room at the edges: nothing in the bar is cut off. */
+    @Test fun downloadInTheBarWhenLarge() {
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 125); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 5) }
+        try { withDownloads("large_bar_download") }
+        finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0) } }
+    }
+
+    private fun withDownloads(name: String) {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show()
+        val id = runBlocking { c.db.downloads().insert(load("Despacito ft. Daddy Yankee", com.streamtube.app.data.db.DownloadEntity.RUNNING, 0.46f)) }
+        settle(1_500); shot("${name}_resting")
+        val width = compose.activity.resources.displayMetrics.widthPixels
+        for (n in listOf("BBM-Tube", "Search", "Home", "Settings", "Downloads, 46%")) {
+            val b = compose.onAllNodes(hasContentDescription(n))[0].fetchSemanticsNode().boundsInRoot
+            assertTrue("$n is cut: $b", b.width > 40f && b.left >= 0 && b.right <= width)
+        }
+        repeat(6) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("up once more leads to it: ${remoteOn()}", focused("Downloads, 46%"))
+        shot(name)
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(1_000)
+        runBlocking {
+            c.db.downloads().insert(load("Shape of You", com.streamtube.app.data.db.DownloadEntity.QUEUED, 0f, System.currentTimeMillis() + 1, videos[4]))
+            c.db.downloads().insert(load("Uptown Funk", com.streamtube.app.data.db.DownloadEntity.QUEUED, 0f, System.currentTimeMillis() + 2, videos[5]))
+        }
+        updating(0.7f); settle(1_200)
+        shotAll("${name}_panel")
+        fun has(text: String) = compose.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        assertTrue("pause", has("Pause: Despacito")); assertTrue("cancel", has("Cancel"))
+        // The app's own update is the last row: with a large interface it is further down, and down leads to it.
+        repeat(4) { if (!focused("BBM-Tube 2.0.12")) press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue("the app's update: ${remoteOn()}", focused("BBM-Tube 2.0.12"))
+        shotAll("${name}_panel_update")
+        assertTrue("the remote is in the panel: ${remoteOn()}", remoteOn().isNotEmpty())
+        // Cancelling asks once more, in the same place.
+        val cancel = { compose.onAllNodes(hasContentDescription("Cancel"))[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+        cancel(); settle(200)
+        assertEquals(3, runBlocking { c.db.downloads().get(id); c.downloads.downloads.first() }.size)
+        updating(null)
+    }
+
+    /** What ended stays for a moment, or as long as the remote is on it; what was there before never shows. */
+    @Test fun transfersLeaveByThemselves() {
+        val t = com.streamtube.app.ui.screens.tv.TvTransfers()
+        val e = com.streamtube.app.data.db.DownloadEntity
+        val old = load("Old", e.DONE, 1f).copy(id = 1); val asleep = load("Paused long ago", e.PAUSED, 0.2f).copy(id = 3); val now = load("New", e.RUNNING, 0.5f).copy(id = 2)
+        t.take(listOf(old, asleep), 0); assertFalse(t.any)
+        t.take(listOf(old, asleep, now), 0); assertEquals(listOf(2L), t.downloads.map { it.id })
+        t.take(listOf(old, now.copy(status = e.PAUSED)), 5); assertTrue("paused here, it can be resumed here", t.any)
+        t.take(listOf(old, now.copy(status = e.DONE)), 1_000); assertTrue("it says so", t.any)
+        t.held = true; t.sweep(60_000); assertTrue("not from under the remote", t.any)
+        t.held = false; t.sweep(60_000); assertFalse("then it goes", t.any)
+    }
+
+    @Test fun theWrittenLine() {
+        fun line(s: String) = com.streamtube.app.ui.screens.tv.Typing(s)
+        assertEquals("ab", line("abc").erase().text)
+        assertEquals("ac", line("abc").step(-1).erase().text)
+        assertEquals("a😀", line("a😀b").erase().text); assertEquals("a", line("a😀").erase().text)
+        assertEquals("axbc", line("abc").step(-1).step(-1).put("x").text)
+        assertEquals("", line("").erase().step(-1).step(1).text)
     }
 
     /** From anywhere in the rows, Back is the short way to the buttons of the video below, then to the menu. */

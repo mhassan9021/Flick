@@ -221,7 +221,7 @@ private val sheetCache = object : android.util.LruCache<String, ImageBitmap>(24 
 }
 
 @Composable
-private fun StoryboardFrame(board: StoryboardSet, positionMs: Long, modifier: Modifier) {
+internal fun StoryboardFrame(board: StoryboardSet, positionMs: Long, modifier: Modifier) {
     val perPage = (board.framesPerPageX * board.framesPerPageY).coerceAtLeast(1)
     val index = if (board.durationPerFrameMs > 0) (positionMs / board.durationPerFrameMs).toInt().coerceIn(0, (board.totalCount - 1).coerceAtLeast(0)) else 0
     val page = (index / perPage).coerceIn(0, board.urls.lastIndex.coerceAtLeast(0))

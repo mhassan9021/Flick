@@ -30,6 +30,7 @@ class NewPipeDownloader : Downloader() {
                 throw ReCaptchaException("reCaptcha challenge requested", request.url())
             }
             val text = response.body.string()
+            if ("/search" in request.url()) runCatching { com.streamtube.app.data.innertube.QualityBadges.scan(text) }
             return Response(
                 response.code,
                 response.message,

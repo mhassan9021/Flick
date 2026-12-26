@@ -1,22 +1,21 @@
 package com.streamtube.app.ui.screens.watch
 
-import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.Forum
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -24,12 +23,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
@@ -37,7 +32,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -51,6 +45,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -58,8 +63,6 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,7 +78,12 @@ import com.streamtube.app.player.TrackOption
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.tv.TvCard
+import com.streamtube.app.ui.screens.tv.QualityTag
+import com.streamtube.app.ui.screens.tv.TvChannel
+import com.streamtube.app.ui.screens.tv.TvClock
+import com.streamtube.app.ui.screens.tv.TvPane
 import com.streamtube.app.ui.screens.tv.TvRound
+import com.streamtube.app.ui.screens.tv.fits
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
@@ -163,8 +171,6 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     var toNext by remember { mutableStateOf(false) }
     val shownAt = remember { longArrayOf(-10_000L) }
     var held by remember { mutableStateOf(true) }
-    /** What the button under the remote does; said in one place, so the buttons never move. */
-    var hint by remember { mutableStateOf<String?>(null) }
     val (live, seek, behind, railed) = rail
     val skip = state.skipPrompt
 
@@ -321,88 +327,102 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 }
             }
         }
-        AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF205070C), Color(0xE505070C), Color.Transparent))).padding(start = gutter, end = gutter, top = low, bottom = 64.dp)) {
-                Text(state.current?.title.orEmpty(), color = Color.White, maxLines = if (lower || quick || shortScreen) 1 else 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
-                Text(Format.meta(state.current?.channelName, state.playingQuality.takeIf { it > 0 }?.let { "${it}p" }, state.queueTitle), color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        AnimatedVisibility(visible, enter = fadeIn(tween(220)), exit = fadeOut(tween(340))) {
+            Row(Modifier.fillMaxWidth().background(TopShade).padding(start = gutter, end = gutter, top = low, bottom = 72.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(state.current?.title.orEmpty(), color = Color.White, maxLines = if (lower || quick || shortScreen) 1 else 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp)
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // The picture that really plays, not the best one there is.
+                        val shown = state.playingQuality
+                        Text(Format.meta(state.current?.channelName, state.queueTitle), Modifier.weight(1f, fill = false), color = Color.White.copy(alpha = 0.84f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (shown > 0) QualityTag(shown, Modifier.padding(start = 12.dp), ink = Color.White, large = true, exact = true)
+                    }
+                }
+                TvClock(Modifier.padding(start = 24.dp, top = 5.dp), Color.White.copy(alpha = 0.84f))
             }
         }
-        AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if (lower) listOf(Color.Transparent, Color(0xDC05070C), Color(0xF205070C), Color(0xF805070C), Color(0xFA05070C), Color(0xFC05070C)) else listOf(Color.Transparent, Color(0xD905070C), Color(0xF505070C), Color(0xF805070C)))).padding(top = 52.dp, bottom = low)) {
-                TvScrubPicture(scrub, progress, state, live, prefs.seekbarThumbnails, gutter)
+        AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 14 }, exit = fadeOut(tween(340))) {
+            Column(Modifier.fillMaxWidth().background(BottomShade).padding(top = 72.dp, bottom = low)) {
+                val long by remember(progress) { derivedStateOf { progress.value.railEndMs >= 3_600_000 } }
+                // Both times have a place of their own, so the line between them never moves.
+                val aside = if (live) 0.dp else if (long) 76.dp else 56.dp
+                TvScrubBubble(scrub, progress, state, live, prefs.seekbarThumbnails, gutter + aside)
                 if (quick) TvQuickRow(manager, state, live, progress, quickFocus, gutter, settings, captions,
                     Modifier.onFocusChanged { if (inQuick && !it.hasFocus) quick = false; inQuick = it.hasFocus })
-                Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
-                    TvTime(progress, scrub, state, live, seek, Modifier.weight(1f))
-                    hint?.takeIf { lower }?.let { Text(it, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp)) }
-                }
-                if (railed) {
-                    val swell by animateFloatAsState(if (onRail) 1f else 0f, label = "rail")
-                    Box(Modifier.padding(horizontal = gutter - 6.dp, vertical = 1.dp).focusRequester(timeline).onFocusChanged { onRail = it.isFocused; if (it.isFocused) lower = false }
-                        .focusable().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.19f * swell)).padding(horizontal = 6.dp)) {
-                        TvTimeline(progress, scrub, manager::seekTo, if (prefs.sbEnabled) state.segments else emptyList(), if (prefs.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(), live, onRail)
+                TvMoment(progress, scrub, state, live, seek, Modifier.padding(horizontal = gutter))
+                if (railed) Row(Modifier.padding(horizontal = gutter).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!live) TvTime(aside, false) { progress.value.let { Format.position(scrub.value ?: it.positionMs) } }
+                    Box(Modifier.weight(1f).fillMaxHeight().focusRequester(timeline).onFocusChanged { onRail = it.isFocused; if (it.isFocused) lower = false }.focusable().semantics { contentDescription = "Timeline" }) {
+                        TvTimeline(progress, scrub, if (prefs.sbEnabled) state.segments else emptyList(), if (prefs.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(), live, onRail, manager::seekTo)
                     }
+                    if (!live) TvTime(aside, true) { Format.position(progress.value.durationMs) }
                 }
                 val c = com.streamtube.app.ui.LocalContainer.current
                 val actions = com.streamtube.app.ui.LocalActions.current
                 val channel = state.details?.channelUrl?.ifBlank { null } ?: state.current?.channelUrl.orEmpty()
                 val subscribed by remember(channel) { c.library.isSubscribed(channel) }.collectAsState(null)
-                BoxWithConstraints {
-                val room = maxWidth - gutter * 2
-                val fast = !live && state.speed != 1f
-                val right = (if (state.captions.isNotEmpty()) 1 else 0) + (if (fast) 1 else 0) + (if (prefs.hideComments) 0 else 1) + (if (onWindow != null) 1 else 0) + 4
-                val reach: (String?) -> Unit = { name -> if (name != null) hint = name else hint = null }
+                BoxWithConstraints(Modifier.padding(top = 20.dp)) {
+                val followed = subscribed.takeIf { channel.isNotBlank() }
+                // The buttons take a little of the edge's room too, and are as large as all of them together allow.
+                val side = gutter - 16.dp
+                val room = maxWidth - side * 2
+                val ahead = state.hasNext || state.loading
+                val count = 5 + listOf(state.hasPrevious, ahead, state.captions.isNotEmpty(), !live, !prefs.hideComments, onWindow != null).count { it }
+                val rest = 72.dp + 4.dp * (count - 4) + (if (behind) 220.dp else 0.dp) + (if (followed != null) (if (followed) 120.dp else 112.dp) + 61.dp else 0.dp)
+                val size = ((room - rest - if (followed != null) 104.dp else 0.dp) / count).coerceIn(44.dp, 52.dp)
                 Row(
-                    Modifier.fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(horizontal = side).fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().fits(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    com.streamtube.app.ui.screens.tv.TvPane {
-                    TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), grows = false, onReach = reach) { manager.togglePlay() }
-                    if (behind) {
-                        TvCatchUp(manager, state.catchingUp, progress)
-                        TvRound(Icons.Rounded.Sensors, "Go live", named = true) {
-                            // This button goes away with the press.
-                            runCatching { mainButton.requestFocus() }
-                            manager.goLive()
+                    // What plays.
+                    TvPane {
+                        if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video", size = size) { manager.previous() }
+                        TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), on = true, size = size) { manager.togglePlay() }
+                        // While the next video loads nothing is known to follow it yet: the button keeps its place, and the remote.
+                        if (ahead) TvRound(Icons.Rounded.SkipNext, "Next video", size = size) { manager.next() }
+                        if (behind) {
+                            TvCatchUp(manager, state.catchingUp, progress, size)
+                            TvRound(Icons.Rounded.Sensors, "Go live", named = true, size = size) {
+                                // This button goes away with the press.
+                                runCatching { mainButton.requestFocus() }
+                                manager.goLive()
+                            }
                         }
                     }
-                    if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video", grows = false, onReach = reach) { manager.previous() }
-                    // While the next video loads nothing is known to follow it yet: the button keeps its place, and the remote.
-                    if (state.hasNext || state.loading) TvRound(Icons.Rounded.SkipNext, "Next video", grows = false, onReach = reach) { manager.next() }
+                    // How it plays.
+                    TvPane {
+                        TvRound(Icons.Rounded.Tune, "Quality and settings", size = size) { settings() }
+                        if (!live) TvRound(Icons.Rounded.Speed, "Speed ${Format.speed(state.speed)}", on = state.speed != 1f, size = size) { manager.setSpeed(nextSpeed(state.speed)) }
+                        if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions ${if (state.selectedCaption != null) "on" else "off"}", on = state.selectedCaption != null, size = size) { captions() }
                     }
-                    if (channel.isNotBlank()) subscribed?.let { on -> com.streamtube.app.ui.screens.tv.TvPane {
+                    // Whose it is.
+                    if (followed != null) TvPane {
                         val name = state.details?.channelName?.ifBlank { null } ?: state.current?.channelName.orEmpty()
                         val picture = state.details?.channelAvatar ?: state.current?.channelAvatar
                         // The name has what the other buttons leave: nothing is ever pushed off the screen.
-                        val round = 1 + (if (state.hasPrevious) 1 else 0) + (if (state.hasNext || state.loading) 1 else 0) + right
-                        val taken = 49.dp * round + (if (on) 108.dp else 100.dp) + (if (behind) 210.dp else 0.dp) + 96.dp
-                        com.streamtube.app.ui.screens.tv.TvChannel(name, picture, (room - taken).coerceIn(0.dp, 230.dp), reach) { actions.openChannel(channel, name) }
-                        TvRound(null, if (on) "Subscribed" else "Subscribe", named = true, grows = false, on = !on, onReach = reach) {
-                            c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, picture, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
+                        TvChannel(name, picture, (room - rest - size * count).coerceIn(48.dp, 200.dp), size) { actions.openChannel(channel, name) }
+                        TvRound(null, if (followed) "Subscribed" else "Subscribe", named = true, on = !followed, size = size) {
+                            c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, picture, !followed) ?: if (followed) "Unsubscribed from $name" else "Subscribed to $name") }
                         }
-                    } }
-                    com.streamtube.app.ui.screens.tv.TvPane {
-                    if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", grows = false, on = state.selectedCaption != null, onReach = reach) { captions() }
-                    // The speed is set in Quality and settings; here only while it isn't the usual one.
-                    if (fast) {
-                        TvRound(Icons.Rounded.Speed, Format.speed(state.speed), named = false, grows = false, on = state.speed != 1f, onReach = reach) { manager.setSpeed(nextSpeed(state.speed)) }
                     }
-                    if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", grows = false, onReach = reach) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
-                    TvRound(Icons.Rounded.Info, "Details", grows = false, onReach = reach) { onPanel(WatchPanel.Description) }
-                    if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", grows = false, onReach = reach, onClick = onWindow)
+                    // What there is to read.
+                    TvPane {
+                        if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", size = size) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
+                        TvRound(Icons.Rounded.Info, "Details", size = size) { onPanel(WatchPanel.Description) }
                     }
-                    com.streamtube.app.ui.screens.tv.TvPane {
-                    TvRound(Icons.Rounded.Home, "Home, the video goes on below", grows = false, onReach = reach) { actions.goHome() }
-                    TvRound(Icons.Rounded.Tune, "Quality and settings", grows = false, onReach = reach) { settings() }
-                    TvRound(Icons.Rounded.Stop, "Stop", grows = false, onReach = reach, onClick = onStop)
+                    // Where to go from here.
+                    TvPane {
+                        if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", size = size, onClick = onWindow)
+                        TvRound(Icons.Rounded.Home, "Home, the video goes on below", size = size) { actions.goHome() }
+                        TvRound(Icons.Rounded.Stop, "Stop", size = size, onClick = onStop)
                     }
                 }
                 }
-                AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn(tween(240)) + expandVertically(tween(240)), exit = fadeOut(tween(160)) + shrinkVertically(tween(200))) {
                     Column {
-                        Text(state.queueTitle ?: "Up next", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = gutter, top = 6.dp))
-                        LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 158.dp) { manager.playFrom(state, next[i]) } }
+                        Text(state.queueTitle ?: "Up next", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = gutter, top = 16.dp))
+                        LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 164.dp) { manager.playFrom(state, next[i]) } }
                         }
                     }
                 }
@@ -432,54 +452,132 @@ internal fun PlayerManager.playFrom(state: PlayerState, video: VideoItem) {
 /** Hands the remote to [place], if that is on the screen. */
 private fun takeRemoteTo(place: FocusRequester) { runCatching { place.requestFocus() } }
 
-/** The time and the chapter, or where the mark is while a key moves it. Written anew only when the words change. */
+private val TopShade = Brush.verticalGradient(0f to Color(0xDB05070C), 0.45f to Color(0x9905070C), 1f to Color.Transparent)
+private val BottomShade = Brush.verticalGradient(0f to Color.Transparent, 0.2f to Color(0x9005070C), 0.5f to Color(0xC405070C), 1f to Color(0xF205070C))
+
+/** A time at one end of the line. Written anew only when the words change. */
 @Composable
-private fun TvTime(progress: State<Progress>, scrub: State<Long?>, state: PlayerState, live: Boolean, seek: Boolean, modifier: Modifier) {
+private fun TvTime(width: Dp, end: Boolean, words: () -> String) {
+    val time by remember(words) { derivedStateOf(words) }
+    Text(
+        time, Modifier.width(width), color = Color.White.copy(alpha = if (end) 0.8f else 1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+        textAlign = if (end) TextAlign.End else TextAlign.Start, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+    )
+}
+
+/** Over the line: the chapter, or how far a live stream is behind. */
+@Composable
+private fun TvMoment(progress: State<Progress>, scrub: State<Long?>, state: PlayerState, live: Boolean, seek: Boolean, modifier: Modifier) {
     val waiting = state.loading || state.buffering
-    val time by remember(progress, scrub, live, seek, waiting) {
+    val chapters = state.details?.chapters.orEmpty()
+    val atEdge by remember(progress, scrub) { derivedStateOf { scrub.value == null && progress.value.atLiveEdge } }
+    val words by remember(progress, scrub, live, seek, waiting, chapters) {
         derivedStateOf {
             val p = progress.value
             val at = scrub.value ?: p.positionMs
             when {
-                live && !seek -> if (waiting) "Connecting…" else "LIVE  •  No rewind"
-                live -> if (scrub.value == null && p.atLiveEdge) "● LIVE" else "LIVE   −" + Format.position((p.railEndMs - at).coerceAtLeast(0))
-                else -> Format.position(at) + "  /  " + Format.position(p.durationMs)
+                live && !seek -> if (waiting) "Connecting…" else "No rewind on this stream"
+                live -> if (scrub.value == null && p.atLiveEdge) "" else Format.position((p.railEndMs - at).coerceAtLeast(0)) + " behind"
+                // The bubble over the mark says it while the mark moves.
+                scrub.value != null -> ""
+                else -> chapters.lastOrNull { it.startMs() <= at }?.title.orEmpty()
             }
         }
     }
-    val chapters = state.details?.chapters.orEmpty()
-    val chapter by remember(progress, scrub, chapters) { derivedStateOf { val at = scrub.value ?: progress.value.positionMs; chapters.lastOrNull { it.startMs() <= at }?.title } }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(time, color = if (live) Color(0xFFFF8199) else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        chapter?.takeIf { !live }?.let { Text("   •   $it", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (!live && chapters.isEmpty()) return
+    Row(modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (live) Row(
+            Modifier.clip(RoundedCornerShape(7.dp)).background(if (atEdge || !seek) Color(0xFFE5173F) else Color.White.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically,
+        ) { Text("LIVE", color = Color.White, fontSize = 12.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp) }
+        if (words.isNotEmpty()) Text(words, Modifier.padding(start = if (live) 10.dp else 0.dp), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** A thin line of glass with a gap at each chapter. The time is read only while it is drawn, so nothing is built anew as it runs. */
 @Composable
-private fun TvTimeline(progress: State<Progress>, scrub: State<Long?>, onSeek: (Long) -> Unit, segments: List<com.streamtube.app.data.services.Segment>, chapters: List<com.streamtube.app.data.model.Chapter>, live: Boolean, reached: Boolean) {
-    val p = progress.value
-    Seekbar(
-        positionMs = if (live && p.atLiveEdge) p.railEndMs else p.positionMs, bufferedMs = p.bufferedMs, durationMs = p.railEndMs,
-        segments = segments, chapters = chapters, onScrub = {}, onSeek = onSeek, scrubMs = scrub.value, liveRail = live, resting = !reached && scrub.value == null,
-    )
+private fun TvTimeline(progress: State<Progress>, scrub: State<Long?>, segments: List<com.streamtube.app.data.services.Segment>, chapters: List<com.streamtube.app.data.model.Chapter>, live: Boolean, reached: Boolean, onSeek: (Long) -> Unit) {
+    val swell = animateFloatAsState(if (reached) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 500f), label = "timeline")
+    val glow = StreamTubeTheme.extra.glow
+    val length by remember(progress) { derivedStateOf { progress.value.railEndMs.coerceAtLeast(1) } }
+    Box(Modifier.fillMaxSize()
+        // An air mouse can point at it.
+        .pointerInput(onSeek) { detectTapGestures { o -> onSeek((o.x / size.width * length).toLong().coerceIn(0, length)) } }
+        .semantics { contentDescription = if (live) "Rewind live stream" else "Seek video"; setProgress { f -> onSeek((f.coerceIn(0f, 1f) * length).toLong()); true } }
+        .drawWithCache {
+            val end = length.toFloat()
+            val path = Path()
+            val gap = 3.dp.toPx()
+            val cuts = listOf(0f) + chapters.map { it.startMs() / end }.filter { it in 0.003f..0.997f }.sorted() + listOf(1f)
+            var drawn = -1f
+            onDrawBehind {
+                val p = progress.value
+                val tall = (4.dp + 3.dp * swell.value).toPx()
+                val y = (size.height - tall) / 2
+                if (drawn != tall) {
+                    drawn = tall
+                    path.reset()
+                    for (i in 0 until cuts.size - 1) {
+                        val from = cuts[i] * size.width + if (i > 0) gap / 2 else 0f
+                        val to = cuts[i + 1] * size.width - if (i < cuts.size - 2) gap / 2 else 0f
+                        if (to > from) path.addRoundRect(RoundRect(from, y, to, y + tall, CornerRadius(tall / 2)))
+                    }
+                }
+                val at = scrub.value ?: if (live && p.atLiveEdge) p.railEndMs else p.positionMs
+                val x = (at / end).coerceIn(0f, 1f) * size.width
+                clipPath(path) {
+                    drawRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, tall))
+                    drawRect(Color.White.copy(alpha = 0.26f), Offset(0f, y), Size((p.bufferedMs / end).coerceIn(0f, 1f) * size.width, tall))
+                    drawRect(Color.White.copy(alpha = 0.96f), Offset(0f, y), Size(x, tall))
+                    for (s in segments) {
+                        val from = s.startMs / end * size.width
+                        drawRect(Color(s.category.color).copy(alpha = 0.92f), Offset(from, y), Size((s.endMs / end * size.width - from).coerceAtLeast(3.dp.toPx()), tall))
+                    }
+                }
+                // The mark: a bead in the accent's light while the remote is on the line.
+                val r = 9.dp.toPx() * swell.value
+                if (r > 0.5f) {
+                    val middle = Offset(x, size.height / 2)
+                    drawCircle(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.75f), Color.Transparent), middle, r * 2f), r * 2f, middle)
+                    drawCircle(Color.White, r, middle)
+                }
+            }
+        })
 }
 
-/** The picture at the mark, above it, while a key moves it. */
+/** Over the mark while a key moves it: the picture there, the time, how far that is, and the chapter. */
 @Composable
-private fun TvScrubPicture(scrub: State<Long?>, progress: State<Progress>, state: PlayerState, live: Boolean, pictures: Boolean, gutter: androidx.compose.ui.unit.Dp) {
+private fun TvScrubBubble(scrub: State<Long?>, progress: State<Progress>, state: PlayerState, live: Boolean, pictures: Boolean, side: Dp) {
     val at = scrub.value ?: return
-    val end = progress.value.railEndMs.coerceAtLeast(1)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
-        val width = 170.dp
-        val x = (maxWidth * (at.toFloat() / end).coerceIn(0f, 1f) - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
-        ScrubPreview(at, end, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), showThumbnail = pictures, modifier = Modifier.padding(start = x, bottom = 6.dp).width(width), live = live)
+    val now = progress.value
+    val end = now.railEndMs.coerceAtLeast(1)
+    val boards = state.details?.storyboards.orEmpty()
+    val board = remember(boards, pictures) { if (!pictures) null else boards.filter { it.frameWidth > 0 }.minByOrNull { kotlin.math.abs(it.frameWidth - 200) } }
+    val chapter = state.details?.chapters.orEmpty().lastOrNull { it.startMs() <= at }?.title
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = side)) {
+        val width = 172.dp
+        val mark = maxWidth * (at.toFloat() / end).coerceIn(0f, 1f)
+        val x = (mark - width / 2).coerceIn(-side / 2, (maxWidth - width + side / 2).coerceAtLeast(0.dp))
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            Modifier.offset(x = x).padding(bottom = 10.dp).width(width).clip(shape).background(Color(0xE8141821)).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)))
+                .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.32f))), shape).padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (board != null) StoryboardFrame(board, at, Modifier.clip(RoundedCornerShape(13.dp)))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+                Text(if (live) "-" + Format.position((end - at).coerceAtLeast(0)) else Format.position(at), color = Color.White, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                val by = at - now.positionMs
+                if (kotlin.math.abs(by) >= 1_000) Text((if (by > 0) "+" else "-") + Format.position(kotlin.math.abs(by)), Modifier.padding(start = 8.dp, bottom = 1.dp), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            if (chapter != null && !live) Text(chapter, Modifier.padding(start = 6.dp, end = 6.dp, bottom = 2.dp), color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 @Composable
-private fun TvCatchUp(manager: PlayerManager, on: Boolean, progress: State<Progress>) {
+private fun TvCatchUp(manager: PlayerManager, on: Boolean, progress: State<Progress>, size: Dp) {
     val left by remember(progress) { derivedStateOf { Format.position(progress.value.catchUpMs) } }
-    TvRound(Icons.Rounded.FastForward, if (on) "1.5x • live in $left" else "Catch up", named = true, on = on) { manager.catchUp(!on) }
+    TvRound(Icons.Rounded.FastForward, if (on) "1.5x • live in $left" else "Catch up", named = true, on = on, size = size) { manager.catchUp(!on) }
 }
 
 /** Above the timeline: the chapters, or where there are none the quality, the speed and the captions. */
