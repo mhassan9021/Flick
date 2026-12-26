@@ -2,7 +2,7 @@ name: BBM-Tube release checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, v2.0.11, v2.0.12]
+    branches: [main, v2.0.11, v2.0.12, v2.0.13]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read
@@ -34,7 +34,9 @@ jobs:
             "$tools/zipalign" -c -P 16 4 "$apk"
             "$tools/aapt" dump badging "$apk" > "info-$device.txt"
             "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "manifest-$device.txt"
-            grep -F "versionName='$version'" "info-$device.txt"
+            # The TV app can have a version of its own: a fix for it alone goes to TVs only.
+            own=$(sed -n "s/.*create(\"$device\").*versionName = \"\([^\"]*\)\".*/\1/p" app/build.gradle.kts)
+            grep -F "versionName='${own:-$version}'" "info-$device.txt"
             grep 'native-code:' "info-$device.txt"
             ! grep -q 'application-debuggable' "info-$device.txt" || exit 1
           done

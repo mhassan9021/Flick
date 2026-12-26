@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -63,6 +64,7 @@ import com.streamtube.app.ui.screens.home.HomeViewModel
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -74,7 +76,7 @@ val TvRailPinned = 196.dp
 
 /** The side menu: stitched icons, which open out with their names as the remote reaches them. */
 @Composable
-fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp, here: FocusRequester = remember { FocusRequester() }, onLeave: () -> Unit = {}) {
+internal fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, transfers: TvTransfers, above: () -> Boolean, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp, here: FocusRequester = remember { FocusRequester() }, onLeave: () -> Unit = {}) {
     var reached by remember { mutableStateOf(false) }
     val open = reached || pinned
     val width by animateDpAsState(if (reached) 236.dp else if (pinned) TvRailPinned else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
@@ -82,19 +84,21 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
     val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     // Every place fits on the screen, whatever the interface size.
-    val transfers = rememberTvTransfers()
+    val lens = rememberTvLens()
+    var onFirst by remember { mutableStateOf(false) }
     val row = ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - edgeY * 2 - 28.dp) / (entries.size + if (transfers.any) 1 else 0) - 5.dp).coerceIn(28.dp, 46.dp)
     Column(
         modifier.fillMaxHeight().width(edgeX + width + if (reached) 40.dp else 14.dp)
-            .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
+            .background(Brush.horizontalGradient(0f to page, 0.86f to page.copy(alpha = if (open) 0.985f else 0.86f), 1f to page.copy(alpha = 0f)))
             .onFocusChanged { reached = it.hasFocus }
             .onPreviewKeyEvent {
-                if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onLeave(); true }
+                if (it.key == Key.DirectionUp && onFirst) { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) above(); true }
+                else if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onLeave(); true }
             }
             // Coming from the page, the remote lands on the place it is in.
             .focusRestorer(here).focusGroup()
             .padding(start = edgeX + 12.dp, top = edgeY + 14.dp, bottom = edgeY + 14.dp)
-            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()).lensHost(lens, 16.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         entries.forEach { e ->
@@ -103,12 +107,11 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
             val lift by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "railItem")
             Row(
                 Modifier.width(width - 12.dp).height(row)
-                    .then(if (chosen || (current == null && e === entries.first())) Modifier.focusRequester(here) else Modifier)
-                    .onFocusChanged { focused = it.isFocused }
+                    .then(if (chosen || (e === entries.first() && entries.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
+                    .onFocusChanged { focused = it.isFocused; if (e === entries.first()) onFirst = it.isFocused }.lensSpot(lens)
                     .clip(RoundedCornerShape(16.dp))
                     .drawBehind {
-                        if (focused) drawRect(lit)
-                        else if (chosen) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
+                        if (chosen && !focused) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
                     }
                     .pressable(onClick = e.open, corner = 16.dp, highlight = false, ring = false)
                     .semantics { contentDescription = e.label; selected = chosen }
@@ -117,7 +120,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
             ) {
                 WovenIcon(e.woven, minOf(34.dp, row - 6.dp), Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
                 AnimatedVisibility(open, enter = fadeIn(tween(160, delayMillis = 60)) + expandHorizontally(), exit = fadeOut(tween(60)) + shrinkHorizontally(tween(60))) {
-                    Text(e.label, color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
+                    Text(e.label, color = lensInk(focused, lit), fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 13.dp))
                 }
             }
@@ -132,7 +135,7 @@ private data class Shelf(val key: String, val title: String, val videos: List<Vi
 
 /** The TV's Home: the chosen video fills the top of the screen, and every topic has a row of its own. */
 @Composable
-fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int = 0, inPage: Boolean = false, toDock: () -> Boolean = { false }, toMenu: () -> Unit = {}) {
+fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int = 0, onSpared: () -> Unit = {}, walking: () -> Boolean = { false }, inPage: Boolean = false, toDock: () -> Boolean = { false }, toMenu: () -> Unit = {}) {
     val c = LocalContainer.current
     val vm: HomeViewModel = viewModel { HomeViewModel(c) }
     val settings = LocalSettings.current
@@ -162,7 +165,18 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     var shown by remember { mutableStateOf<VideoItem?>(null) }
     var reached by remember { mutableStateOf<VideoItem?>(null) }
     // The big picture follows once the remote rests, so moving fast stays smooth.
-    LaunchedEffect(Unit) { snapshotFlow { reached }.collectLatest { if (it != null) { delay(220); shown = it } } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { snapshotFlow { reached }.collectLatest {
+        if (it == null) return@collectLatest
+        delay(320)
+        // The picture is there before the old one goes, so it never fades to an empty place.
+        val screen = context.resources.displayMetrics
+        kotlinx.coroutines.withTimeoutOrNull(1_200) { runCatching {
+            coil3.SingletonImageLoader.get(context).execute(coil3.request.ImageRequest.Builder(context).data(it.thumbnail).size((screen.widthPixels * 0.72f).toInt(), (screen.heightPixels * 0.68f).toInt()).build())
+        } }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        shown = it
+    } }
     val opening = shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
     val first = remember { FocusRequester() }
     val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
@@ -171,6 +185,8 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     var landed by remember { mutableStateOf(false) }
     LaunchedEffect(ready, active) {
         if (ready && active && !landed) {
+            // Not while somebody is walking along the menu.
+            if (walking()) { landed = true; return@LaunchedEffect }
             repeat(5) {
                 androidx.compose.runtime.withFrameNanos { }
                 if (runCatching { first.requestFocus() }.getOrDefault(false)) {
@@ -189,7 +205,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
-        val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - 218.dp).coerceAtLeast(bar) else bar + 20.dp
+        val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - (tvCardWidth(settings) * 9f / 16f + 106.dp)).coerceAtLeast(bar) else bar + 20.dp
         if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
         val within = LocalBringIntoViewSpec.current
@@ -209,11 +225,20 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
                     TvShelf(s, progress, if (s.key == shelves.first().key) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
                 }
             }
+            // The videos to go on with come from this TV: that nothing else could be loaded is said below them.
+            if (shelves.all { it.key == "continue" } && lists.all { it.second.error != null }) item(key = "failed") {
+                Row(Modifier.padding(start = LocalTvRail.current + 22.dp, top = 10.dp, end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvPill("Try again", icon = Icons.Outlined.Refresh) { tabs.forEach { vm.pager(it).load(refresh = true) } }
+                    Text(lists.firstNotNullOfOrNull { it.second.error }.orEmpty(), Modifier.padding(start = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
         } }
         var sparing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(spare) { if (spare > 0) sparing = true }
+        LaunchedEffect(spare) { if (spare > 0) { sparing = true; onSpared() } }
         // Rows end softly above the video at the foot of the page.
-        if (!active) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(34.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
+        val wall = LocalTvWallpaper.current
+        if (!active && wall != null) TvMelt(wall, androidx.compose.ui.platform.LocalWindowInfo.current.containerSize, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp))
+        else if (!active) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(34.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
         if (!barOnTop) TvPill("Time to spare", Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f), RoundedCornerShape(21.dp)), Icons.Rounded.HourglassTop) { sparing = true }
         if (sparing) com.streamtube.app.ui.components.SparePanel(vm.homeVideos(), progress) { sparing = false }
     }
@@ -224,9 +249,10 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
     val video = chosen()
     val page = MaterialTheme.colorScheme.background
     val glow = StreamTubeTheme.extra.glow
+    val wall = LocalTvWallpaper.current
     Box(modifier) {
         // Only the picture fades from one to the next; the shades over it are drawn once.
-        Crossfade(video?.thumbnail, Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f), animationSpec = tween(320), label = "hero") { t ->
+        Crossfade(video?.thumbnail, Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f).then(if (wall != null) Modifier.runsOut() else Modifier), animationSpec = tween(420), label = "hero") { t ->
             if (t != null) Poster(t, Modifier.fillMaxSize())
         }
         val shades = remember(page, glow) {
@@ -238,7 +264,8 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
                 Brush.radialGradient(listOf(glow.first().copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 900f),
             )
         }
-        Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
+        // On the wallpaper the picture itself runs out instead, so nothing dark lies over the colours.
+        if (wall == null) Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
         video.let { v ->
             // With a large interface there is only room for the name and its line, clear of the bar.
             val tight = textHeight - TvBarHeight < 112.dp

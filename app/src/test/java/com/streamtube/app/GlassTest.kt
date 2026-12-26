@@ -1,5 +1,7 @@
 package com.streamtube.app
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import com.streamtube.app.ui.components.GlassLook
@@ -63,6 +65,23 @@ class GlassTest {
             val ground = VideoGlassBase.copy(alpha = videoTint(look, writing)).compositeOver(Color.White)
             val c = GlassLook.contrast(Color.White, ground)
             assertTrue("$look writing=$writing: $c", c >= if (writing) 4.5f else 3f)
+        }
+    }
+
+    /** The TV's wallpaper and the panes on it, at their brightest and darkest spots, for every accent. */
+    @Test fun wallpaperKeepsItsContrast() {
+        for (dark in listOf(true, false)) for (accent in accents) {
+            val bg = if (dark) Color(0xFF0C0C10) else Color(0xFFFAFAFC)
+            val own = com.streamtube.app.ui.theme.readable(accent, bg)
+            val picture = com.streamtube.app.ui.screens.tv.wallpaper(dark, own).asAndroidBitmap()
+            val spots = (0 until picture.height).flatMap { y -> (0 until picture.width).map { x -> Color(picture.getPixel(x, y)) } }
+            for (spot in listOf(spots.maxBy { it.luminance() }, spots.minBy { it.luminance() })) {
+                val pane = Color.White.copy(alpha = if (dark) 0.05f else 0.2f).compositeOver(com.streamtube.app.ui.screens.tv.paneColour(dark).compositeOver(spot))
+                for (ground in listOf(spot, pane)) {
+                    check("dark=$dark $accent", if (dark) Color(0xFFF1F1F1) else Color(0xFF0F0F0F), ground)
+                    check("grey dark=$dark $accent", if (dark) Color(0xFFC4CDDD) else Color(0xFF46536A), ground)
+                }
+            }
         }
     }
 

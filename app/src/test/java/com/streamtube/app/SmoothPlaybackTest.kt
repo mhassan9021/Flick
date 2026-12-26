@@ -15,6 +15,22 @@ class SmoothPlaybackTest {
         repeat(5) { assertFalse("a few in a minute are not seen", s.dropped(50, 60_000, 60f, it * 1_000L)) }
     }
 
+    /** Half of the pictures gone, twice: nobody chose that, so even a chosen quality gives way. */
+    @Test fun aSlideshowIsTold() {
+        val s = SmoothPlayback()
+        s.dropped(15, 1_000, 60f, 1_000); assertTrue(s.dropped(50, 1_000, 60f, 5_000)); assertFalse("one of them was mild", s.slideshow)
+        s.dropped(45, 1_000, 60f, 10_000); assertTrue(s.dropped(50, 1_000, 60f, 15_000)); assertTrue(s.slideshow)
+    }
+
+    /** A video that says it plays while its picture, or all of it, stands still. */
+    @Test fun aStillPictureIsNoticed() {
+        val w = com.streamtube.app.player.StillWatch(); val still = com.streamtube.app.player.StillWatch.Still.entries
+        for (t in 0..60) assertNull("it plays", w.look(t * 1_000L, t * 1_000L, t * 24))
+        w.reset(); for (t in 0..4) assertNull(w.look(t * 1_000L, t * 1_000L, 7)); assertEquals("the sound goes on", still[0], w.look(5_000, 5_000, 7))
+        for (t in 0..60) assertNull("only sound is expected", w.look(100_000 + t * 1_000L, t * 1_000L, -1))
+        w.reset(); for (t in 0..5) assertNull(w.look(t * 1_000L, 0, -1)); assertEquals(still[1], w.look(6_000, 0, -1))
+    }
+
     @Test fun threeWaitsInNinetySeconds() {
         val s = SmoothPlayback()
         assertFalse(s.stalled(0)); assertFalse(s.stalled(40_000)); assertFalse(s.stalled(100_000)); assertTrue(s.stalled(120_000))

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.R
 import androidx.compose.ui.res.stringResource
@@ -342,7 +343,12 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
     val light = remember { PosterLight() }
     val shape = RoundedCornerShape(24.dp)
     Box(
-        modifier.aspectRatio(9f / 16f)
+        // The remote's Menu key opens what holding OK opens, as on every other video.
+        modifier.onPreviewKeyEvent {
+            val k = it.nativeKeyEvent
+            if (k.keyCode != android.view.KeyEvent.KEYCODE_MENU && k.keyCode != android.view.KeyEvent.KEYCODE_INFO) false
+            else { if (k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0) actions.showVideoMenu(video); true }
+        }.aspectRatio(9f / 16f)
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },

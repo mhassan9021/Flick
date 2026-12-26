@@ -55,6 +55,21 @@ import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.delay
 
+/**
+ * How fast a held direction moves on. A remote repeats some twenty times a second, more than a list can follow;
+ * at this pace each step is seen and the row glides. Single presses are never held back.
+ */
+internal class TvPace {
+    private var last = 0L
+    fun tooSoon(k: android.view.KeyEvent): Boolean {
+        if (k.action != KeyEvent.ACTION_DOWN || k.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        if (k.repeatCount > 0 && k.eventTime - last in 0 until STEP) return true
+        last = k.eventTime
+        return false
+    }
+    companion object { const val STEP = 95L }
+}
+
 private val Corner = 16.dp
 private val PosterShape = RoundedCornerShape(Corner)
 
@@ -95,7 +110,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
         Text(
             video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 18.sp,
             // The same weight in either state: a title that grew bold would break its lines anew.
-            fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, minLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 1.dp, bottom = 4.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(video.channelName, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -108,6 +123,8 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
 @Composable
 private fun Modifier.lifted(rise: () -> Float): Modifier {
     val glow = StreamTubeTheme.extra.glow
+    // White around a picture is lost on a light page: there it is the accent.
+    val light = !StreamTubeTheme.extra.isDark
     return drawWithCache {
         val poster = Size(size.width, size.width * 9f / 16f)
         val corner = Corner.toPx()
@@ -116,7 +133,8 @@ private fun Modifier.lifted(rise: () -> Float): Modifier {
         val stroke = Stroke(ring * 1.6f)
         val edge = 2.dp.toPx()
         val deep = 3.dp.toPx()
-        val rim = Brush.verticalGradient(listOf(Color.White, lerp(Color.White, glow.first(), 0.35f)), endY = poster.height)
+        val top = if (light) glow.first() else Color.White
+        val rim = Brush.verticalGradient(listOf(top, lerp(top, if (light) glow.last() else glow.first(), 0.35f)), endY = poster.height)
         val slab = Brush.verticalGradient(listOf(glow.first(), lerp(glow.last(), Color.Black, 0.45f)), endY = poster.height + deep)
         val aura = Brush.linearGradient(glow, Offset.Zero, Offset(poster.width, poster.height))
         fun DrawScope.around(by: Float, brush: Brush, alpha: Float, down: Float = 0f, stroke: Stroke? = null) = drawRoundRect(
@@ -133,13 +151,13 @@ private fun Modifier.lifted(rise: () -> Float): Modifier {
     }
 }
 
-private const val RINGS = 11
+private const val RINGS = 7
 
-/** Light that runs over the glass once, as the remote reaches it. */
+/** Light that runs over the glass once, when the remote rests on it: passing by costs nothing. */
 @Composable
 private fun BoxScope.Sheen() {
     val at = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(90); at.animateTo(1f, tween(720, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { delay(260); at.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
     Box(Modifier.matchParentSize().drawBehind {
         val t = at.value
         if (t <= 0f || t >= 1f) return@drawBehind

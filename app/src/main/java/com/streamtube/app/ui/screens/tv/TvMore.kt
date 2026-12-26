@@ -57,7 +57,7 @@ internal class TvMore(private val load: () -> Unit, private val retry: () -> Uni
     internal val fresh = FocusRequester()
 
     /** For the item at [i]. */
-    fun cell(i: Int): Modifier = (if (i == first) Modifier.focusRequester(fresh) else Modifier).onFocusChanged { if (it.hasFocus && i >= count - AHEAD) load() }
+    fun cell(i: Int): Modifier = (if (i == first) Modifier.focusRequester(fresh) else Modifier).onFocusChanged { if (it.hasFocus) { pressed = false; if (i >= count - AHEAD) load() } }
 
     internal fun ask() = load()
     internal fun again() { if (retriedAt < 0) { retriedAt = count; retry() } }
@@ -98,7 +98,7 @@ internal fun rememberTvMore(key: Any?, count: Int, loadingMore: Boolean, error: 
 /** Holds the grid: down at its end waits for what is on its way. */
 @Composable
 internal fun TvMoreBox(more: TvMore, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(
-    modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down && more.coming && more.count > 0) { more.pressed = true; more.ask(); cancelFocusChange() } } }.focusGroup(),
+    modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down && more.coming && more.count > 0) { more.pressed = true; more.ask(); cancelFocusChange() } else more.pressed = false } }.focusGroup(),
 ) { content() }
 
 /** The last row: more is loading, or couldn't be loaded. */

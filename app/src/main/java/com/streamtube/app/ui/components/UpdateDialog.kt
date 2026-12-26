@@ -92,7 +92,9 @@ fun UpdateDialog(updater: AppUpdater, free: Boolean = true) {
     if (!free && !explicit) return
     val state by updater.state.collectAsState()
     val release = state.about ?: return
-    Dialog({ updater.later() }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+    // Back while it downloads means "go on", not "not today".
+    val away = { if (state is UpdateState.Available || state is UpdateState.Ready) updater.later() else updater.showDialog(false) }
+    Dialog(away, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
             UpdateCard(release, state, onUpdate = { if (state is UpdateState.Ready) updater.install(release) else updater.fetch(release) }, onLater = { if (state is UpdateState.Available || state is UpdateState.Ready) updater.later() else updater.showDialog(false) })
         }
@@ -231,7 +233,7 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
         Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val waits = state is UpdateState.Downloading && state.waiting
-            Pill("Continue browsing", null, Modifier.weight(1f), main = false, onClick = onLater)
+            Pill("Continue browsing", null, Modifier.weight(1f).remoteLands(), main = false, onClick = onLater)
             if (waits) Pill("Download now", null, Modifier.weight(1f), main = true, onClick = onUpdate)
         }
     } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -187,6 +188,8 @@ fun sidePanels(): Boolean {
     return LocalTelevision.current || screen.screenWidthDp >= 840 || (screen.screenWidthDp > screen.screenHeightDp && screen.screenWidthDp >= 600)
 }
 
+internal val TvLight = listOf(Color(0xFF6FA8FF), Color(0xFF8C9BFF))
+
 /**
  * What every sheet, dialog and menu is made of: frosted glass with the glass theme, and otherwise a
  * solid surface with the accent's light in its upper corners. Both have the same lit rim.
@@ -196,7 +199,8 @@ internal fun Modifier.panel(shape: Shape): Modifier {
     LocalGlass.current?.let { return glass(it, shape) }
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
-    val glow = StreamTubeTheme.extra.glow
+    // On the TV a panel takes its light from the pages' blue, or it would look like a warning.
+    val glow = if (com.streamtube.app.ui.screens.tv.LocalTvWallpaper.current != null) TvLight else StreamTubeTheme.extra.glow
     val base = scheme.surfaceContainerHigh
     return clip(shape).drawWithCache {
         val reach = maxOf(minOf(size.width, 420.dp.toPx()), 1f)
@@ -268,7 +272,7 @@ private fun SidePanel(onDismiss: () -> Unit, content: @Composable ColumnScope.()
         ) {
             OnPanel {
                 // A tap on the panel itself doesn't close it.
-                Column(Modifier.arrives(true).widthIn(max = 420.dp).fillMaxWidth().panel(PanelShape).pointerInput(Unit) { detectTapGestures { } }.remoteLands().padding(top = 18.dp, bottom = 10.dp)) { content() }
+                Column(Modifier.arrives(true).widthIn(max = 420.dp).fillMaxWidth().panel(PanelShape).pointerInput(Unit) { detectTapGestures { } }.freshOk(remember { OkGuard(held = tv) }).remoteLands().padding(top = 18.dp, bottom = 10.dp)) { content() }
             }
         }
     }
@@ -439,6 +443,20 @@ fun Modifier.pageLight(): Modifier {
         onDrawBehind { drawRect(left); drawRect(right) }
     }
 }
+
+/**
+ * An OK that is still held down from before belongs to what it was pressed on: here it counts only once it was let go
+ * of.
+ */
+fun Modifier.freshOk(guard: OkGuard): Modifier = onPreviewKeyEvent {
+    val k = it.nativeKeyEvent
+    if (k.keyCode != android.view.KeyEvent.KEYCODE_DPAD_CENTER && k.keyCode != android.view.KeyEvent.KEYCODE_ENTER && k.keyCode != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
+    if (k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0) guard.held = false
+    guard.held.also { held -> if (held && k.action == android.view.KeyEvent.ACTION_UP) guard.held = false }
+}
+
+/** See [freshOk]. */
+class OkGuard(var held: Boolean = false)
 
 /** On a TV, what has just opened takes the remote. */
 @Composable

@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -75,10 +77,11 @@ fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 26.dp
  * over other apps, and stop. The picture itself is drawn over the space left on the left.
  */
 @Composable
-fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: FocusRequester, reached: Boolean, hint: Boolean, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, modifier: Modifier) {
+fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: FocusRequester, reached: Boolean, hint: String?, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, modifier: Modifier) {
     // Read only where it is written or drawn, so that the buttons are not built anew with every tick.
     val progress = manager.progress.collectAsState()
     val glow = StreamTubeTheme.extra.glow
+    val light = com.streamtube.app.ui.components.TvLight
     val rim = MaterialTheme.colorScheme.onSurface
     val isLive = state.current?.isLive == true
     // At rest the bar keeps to itself; with the remote on it, it lights up as one.
@@ -86,10 +89,9 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val quiet = Modifier.graphicsLayer { alpha = 0.58f + 0.42f * near.value }
     val live by remember(progress, isLive) { derivedStateOf { progress.value.live || isLive } }
     Row(
-        modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-            .background(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.16f) }))
-            .drawBehind { if (near.value > 0f) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f * near.value) })) }
-            .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, glow.last()), RoundedCornerShape(24.dp))
+        modifier.tvGlass(RoundedCornerShape(24.dp))
+            .background(Brush.horizontalGradient(light.map { it.copy(alpha = 0.06f) }))
+            .drawBehind { if (near.value > 0f) drawRect(Brush.horizontalGradient(light.map { it.copy(alpha = 0.16f * near.value) })) }
             .drawWithContent {
                 drawContent()
                 if (near.value > 0f) drawRoundRect(rim.copy(alpha = 0.85f * near.value), Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(23.dp.toPx()), style = Stroke(2.dp.toPx()))
@@ -101,8 +103,8 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
             Text(state.current?.title.orEmpty(), color = rim, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DockTime(progress, state.current?.channelName, live, Modifier.weight(1f, fill = false))
-                if (hint && !reached) Text("Back: controls", color = rim.copy(alpha = 0.86f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.padding(start = 9.dp).clip(RoundedCornerShape(9.dp)).background(rim.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 1.dp))
+                if (state.playingQuality > 0) QualityTag(state.playingQuality, Modifier.padding(start = 8.dp), exact = true)
+                if (hint != null) BackSign(hint)
             }
             Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.94f).height(2.dp).clip(RoundedCornerShape(2.dp)).background(rim.copy(alpha = 0.16f)).drawBehind {
                 val p = progress.value
@@ -119,6 +121,18 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     }
 }
 
+/** The remote's Back button and what it does now, so that nobody has to guess how to reach the video. */
+@Composable
+private fun BackSign(text: String) {
+    val rim = MaterialTheme.colorScheme.onSurface
+    Row(Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).background(rim.copy(alpha = 0.14f)).padding(start = 3.dp, end = 9.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(Modifier.size(17.dp).clip(androidx.compose.foundation.shape.CircleShape).background(rim), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.background)
+        }
+        Text(text, Modifier.padding(start = 6.dp), color = rim, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
 @Composable
 private fun DockTime(progress: State<Progress>, channel: String?, live: Boolean, modifier: Modifier) {
     val time by remember(progress, live) { derivedStateOf { if (live) "Live" else progress.value.let { "${Format.position(it.positionMs)} / ${Format.position(it.durationMs)}" } } }
@@ -129,7 +143,7 @@ private fun DockTime(progress: State<Progress>, channel: String?, live: Boolean,
 private fun Buttons(manager: PlayerManager, state: PlayerState, focus: FocusRequester, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, names: Boolean) {
     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(focus), names, names) { manager.togglePlay() }
     TvRound(Icons.Rounded.Fullscreen, "Full screen", named = names, grows = names, onClick = open)
-    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
+    if (state.hasNext || state.loading) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
     if (window != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", grows = names, onClick = window)
     TvRound(Icons.Rounded.Stop, "Stop", named = names, grows = names, onClick = stop)
 }

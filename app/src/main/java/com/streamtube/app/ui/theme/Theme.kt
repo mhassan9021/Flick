@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.theme
 
+import com.streamtube.app.ui.isTelevision
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -218,9 +219,9 @@ val AppShapes = Shapes(
 )
 
 @Composable
-fun isAppDark(settings: AppSettings): Boolean = when (settings.theme) {
-    "dark" -> true
-    "light" -> false
+fun isAppDark(settings: AppSettings): Boolean = when (if (LocalContext.current.isTelevision() && settings.tvBack != "app") settings.tvBack else settings.theme) {
+    "dark", "night" -> true
+    "light", "mist" -> false
     else -> isSystemInDarkTheme()
 }
 
@@ -311,6 +312,16 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
             surfaceVariant = dyn.surfaceVariant,
         )
     }
+    // The TV's own look: an off-white, or a deep night, with one breath of blue through all of it.
+    if (settings.tvBack != "app" && context.isTelevision()) scheme = if (dark) scheme.copy(
+        background = Color(0xFF0A101D), surface = Color(0xFF0A101D), surfaceContainerLowest = Color(0xFF0A101D), surfaceContainerLow = Color(0xFF101828), surfaceContainer = Color(0xFF152034),
+        surfaceContainerHigh = Color(0xFF1A263C), surfaceContainerHighest = Color(0xFF243350), surfaceVariant = Color(0xFF223049), secondaryContainer = Color(0xFF223049),
+        onSurfaceVariant = Color(0xFFC4CDDD), outlineVariant = Color(0xFF2C3A55),
+    ) else scheme.copy(
+        background = Color(0xFFEFF4FC), surface = Color(0xFFEFF4FC), surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7FAFF), surfaceContainer = Color(0xFFF6F9FF),
+        surfaceContainerHigh = Color(0xFFF4F8FF), surfaceContainerHighest = Color(0xFFDFE8F6), surfaceVariant = Color(0xFFE3EBF8), secondaryContainer = Color(0xFFE3EBF8),
+        onBackground = Color(0xFF0F1A2E), onSurface = Color(0xFF0F1A2E), onSecondaryContainer = Color(0xFF0F1A2E), onSurfaceVariant = Color(0xFF46536A), outline = Color(0xFFB4C1D6), outlineVariant = Color(0xFFD5DFEE),
+    )
     val extra = ExtraColors(
         isDark = dark,
         textSecondary = scheme.onSurfaceVariant,

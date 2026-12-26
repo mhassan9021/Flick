@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The first moment of the app has the colour its pages have. -->
+    <color name="window_background">#FFEFF4FC</color>
+</resources>

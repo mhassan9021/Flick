@@ -2,6 +2,10 @@ package com.streamtube.app
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalDensity
@@ -427,6 +431,53 @@ class TvScreensTest {
         (f.get(c.updater) as MutableStateFlow<com.streamtube.app.data.update.UpdateState>).value = if (progress == null) com.streamtube.app.data.update.UpdateState.Idle else com.streamtube.app.data.update.UpdateState.Downloading(release, progress)
     }
 
+    /** The raised plates of every quality, on a light page, on a dark one and over a video. */
+    @Test fun qualityPlates() {
+        compose.setContent {
+            com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) {
+                androidx.compose.foundation.layout.Column {
+                    for (ground in listOf(0xFFEFF4FC, 0xFF0A101D)) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(ground)).padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+                        for (big in listOf(true, false)) androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
+                            for (h in listOf(4320, 2160, 1440, 1080, 720, 480)) com.streamtube.app.ui.screens.tv.QualityTag(h, large = big, exact = true)
+                            com.streamtube.app.ui.screens.tv.QualityTag(2160, large = big, exact = true, note = "AUTO")
+                        }
+                    }
+                }
+            }
+        }
+        shot("quality_plates")
+    }
+
+    /** An update floats over every page with its progress, and the remote reaches it from anywhere by Back and Up. */
+    @Test fun updateFloatsOverEveryPage() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        fun state(s: com.streamtube.app.data.update.UpdateState) { @Suppress("UNCHECKED_CAST") (c.updater.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.updater) as MutableStateFlow<com.streamtube.app.data.update.UpdateState>).value = s; settle(700) }
+        fun says(text: String) = compose.onAllNodes(androidx.compose.ui.test.hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        val release = com.streamtube.app.data.update.AppRelease("2.0.99", "## New\n- One", "app.apk", "https://example.com/app.apk", 118_000_000, "00")
+        show(); settle(1_000)
+        try {
+            updating(0.43f); settle(800)
+            for (page in listOf("Home", "Subscriptions", "Library", "History", "Settings")) {
+                if (page != "Home") open(page)
+                assertTrue("$page shows the update", says("Update to BBM-Tube"))
+                shot("update_${page.lowercase()}")
+                for (i in 1..3) { if (focused(page)) break; back() }
+                press(KeyEvent.KEYCODE_DPAD_UP); settle(500)
+                assertTrue("reached from $page: ${remoteOn()}", remoteOn().any { it.contains("Update to BBM-Tube") })
+                if (page == "Library") shot("update_reached")
+                back(); assertFalse("Back leaves it: ${remoteOn()}", remoteOn().isEmpty() || remoteOn().any { it.contains("Update to BBM-Tube") })
+            }
+            open("Home")
+            state(com.streamtube.app.data.update.UpdateState.Ready(release)); assertTrue(says("Ready to install")); shot("update_ready")
+            for (i in 1..3) { if (focused("Home")) break; back() }
+            press(KeyEvent.KEYCODE_DPAD_UP); settle(500)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue("${remoteOn()}", focused("Hide"))
+            press(KeyEvent.KEYCODE_DPAD_CENTER); settle(800)
+            assertFalse("put away", says("Update to BBM-Tube")); assertFalse("the remote isn't lost", remoteOn().isEmpty())
+            state(com.streamtube.app.data.update.UpdateState.Error("No connection", release)); assertTrue("something new shows it again", says("No connection"))
+        } finally { updating(null) }
+    }
+
     /** From any page two presses of up lead to what downloads; OK shows it with large rows; done, it leaves by itself. */
     @Test fun downloadInTheBar() = withDownloads("bar_download")
 
@@ -511,13 +562,33 @@ class TvScreensTest {
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600); press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertFalse("on a video: ${remoteOn()}", onTheDock())
         shot("dock_resting")
+        fun says(text: String) = compose.onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        assertTrue("the dock says how to reach it", says("Press Back to control the video"))
         back(); assertTrue("Back leads to the dock: ${remoteOn()}", onTheDock())
         shot("dock_reached")
+        assertTrue("and where Back leads next", says("Press Back for the menu"))
         back(); assertTrue("then to the menu: ${remoteOn()}", focused("Home"))
         back(); assertFalse("asks first", compose.activity.isFinishing)
         // Up from the dock leads to the page again, not to the menu.
         press(KeyEvent.KEYCODE_DPAD_DOWN); settle(800); press(KeyEvent.KEYCODE_DPAD_RIGHT); back(); assertTrue(onTheDock())
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600); assertFalse("${remoteOn()}", onTheDock() || focused("Home"))
+    }
+
+    /** Home is Home after any other section, by the bar, with or without a video in the dock. */
+    @Test fun homeFromEverySection() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_000)
+        fun onHome() = compose.onAllNodes(androidx.compose.ui.test.hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
+        assertTrue("it starts on Home", onHome())
+        for (round in 1..2) {
+            for (page in listOf("Downloads", "History", "Settings", "Notifications", "Library", "Subscriptions", "Search")) {
+                open(page); assertFalse("$page didn't open", onHome())
+                open("Home"); assertTrue("Home shows another page after $page, round $round", onHome())
+            }
+            open("Subscriptions"); open("Downloads"); open("Home"); assertTrue("after two sections, round $round", onHome())
+            open("Library"); open("History"); open("Library"); open("Home"); assertTrue("after Library, round $round", onHome())
+            if (round == 1) { playing(); settle(800); back(); if (!onTheDock()) back() }
+        }
     }
 
     @Test fun backLeavesTheVideoInTheDock() {

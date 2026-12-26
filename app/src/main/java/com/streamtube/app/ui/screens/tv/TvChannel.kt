@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.background
@@ -89,7 +90,13 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
     val grid = rememberLazyGridState()
     grid.OnNearEnd { pager?.loadMore() }
     val main = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(80); runCatching { main.requestFocus() } }
+    // Back from a playlist or a Short, the remote is on what it opened.
+    var last by rememberSaveable(url) { mutableIntStateOf(-1) }
+    val again = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(80); if (last < 0) runCatching { main.requestFocus() } }
+    val returning = remember { last }
+    LaunchedEffect(items.size > returning) { if (returning >= 0 && items.size > returning) { delay(80); runCatching { again.requestFocus() } } }
+    fun Modifier.kept(i: Int) = onFocusChanged { if (it.hasFocus) last = i }.then(if (i == returning) Modifier.focusRequester(again) else Modifier)
     val more = rememberTvMore(tab, items.size, state?.loadingMore == true, state?.moreError, state?.endReached != false, { pager?.loadMore() }, { pager?.retryMore() })
     TvMoreBox(more, Modifier.fillMaxSize()) { LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
@@ -123,8 +130,8 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
         }
         items(items.size, key = { items[it].key }, span = { if (items[it] is VideoItem) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
             when (val item = items[i]) {
-                is VideoItem -> if (shorts) ShortCard(item, videos, more.cell(i).padding(8.dp)) else TvCell(item, progress[item.id] ?: 0f, videos, modifier = more.cell(i))
-                else -> Box(more.cell(i)) { ContentItemRow(item, progress) }
+                is VideoItem -> if (shorts) ShortCard(item, videos, more.cell(i).kept(i).padding(8.dp)) else TvCell(item, progress[item.id] ?: 0f, videos, modifier = more.cell(i).kept(i))
+                else -> Box(more.cell(i).kept(i)) { ContentItemRow(item, progress) }
             }
         }
         tvMoreRow(more, state?.loadingMore == true)

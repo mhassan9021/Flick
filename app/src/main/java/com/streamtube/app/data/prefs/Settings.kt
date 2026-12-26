@@ -196,6 +196,8 @@ data class AppSettings(
     val tvMini: String = "small",
     /** Where the places are: "top" or "side". */
     val tvMenu: String = "top",
+    /** What the TV's pages lie on: "mist" is an off-white with a breath of blue, "night" its dark counterpart, "app" the theme of the app. */
+    val tvBack: String = "mist",
     val pageTint: Boolean = true,
     /** Nothing watched or searched is saved or sent while this is on. */
     val incognito: Boolean = false,
@@ -361,6 +363,7 @@ object K {
     val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
     val tvMini = stringPreferencesKey("tv_mini")
     val tvMenu = stringPreferencesKey("tv_menu")
+    val tvBack = stringPreferencesKey("tv_back")
     val smooth = booleanPreferencesKey("smooth_playback")
     val pageTint = booleanPreferencesKey("page_tint")
     val incognito = booleanPreferencesKey("incognito")
@@ -524,6 +527,7 @@ fun Preferences.toSettings(): AppSettings {
         tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
         tvMini = this[K.tvMini] ?: d.tvMini,
         tvMenu = this[K.tvMenu] ?: d.tvMenu,
+        tvBack = this[K.tvBack] ?: d.tvBack,
         smooth = this[K.smooth] ?: d.smooth,
         pageTint = this[K.pageTint] ?: d.pageTint,
         incognito = this[K.incognito] ?: d.incognito,

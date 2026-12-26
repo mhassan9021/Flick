@@ -156,6 +156,12 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         if (_state.value is UpdateState.Idle) lookedAt = 0L
     }
 
+    /** Back from Android's page about installing apps, which on some TVs only lies over this one. */
+    fun resumed() {
+        val r = waiting ?: return
+        if (context.packageManager.canRequestPackageInstalls()) { waiting = null; install(r) }
+    }
+
     /** With the app closed: a new version brings a notification, or is fetched, as Settings says. */
     suspend fun lookQuietly() {
         val s = settings.current
@@ -185,7 +191,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 // Left halfway, by a restart of the phone say: the worker is at it already.
                 atWork() -> { val got = withContext(Dispatchers.IO) { have(found) }; _state.compareAndSet(UpdateState.Checking, UpdateState.Downloading(found, got, waiting = true)); return }
                 // On mobile data it is offered instead of waiting unseen for Wi-Fi: "Update" there means now.
-                !manual && bySelf(s.updateFetch, metered()) -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
+                !manual && bySelf(s.updateFetch, metered()) -> { fetch(found, wifiOnly = s.updateFetch == "wifi", asked = false); return }
                 else -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Available(found)); notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
@@ -207,11 +213,13 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     }
 
     /** Starts the download, or goes on with it, and leaves the user to what they were doing. */
-    fun fetch(release: AppRelease, wifiOnly: Boolean = false) {
+    fun fetch(release: AppRelease, wifiOnly: Boolean = false, asked: Boolean = true) {
         val now = _state.value
         // One that waits, for Wi-Fi say, starts at once when somebody asks for it.
         if (busy && now !is UpdateState.Checking && !(now is UpdateState.Downloading && now.waiting)) return
-        _state.value = UpdateState.Downloading(release, 0f, waiting = true)
+        // Somebody who asks for it now wants to hear when it is here, whatever they said before.
+        if (asked && settings.current.updateLater.startsWith("${release.version} ")) scope.launch { settings.set(K.updateLater, "") }
+        _state.value = UpdateState.Downloading(release, have(release), waiting = true)
         _dialog.value = false
         val work = OneTimeWorkRequestBuilder<UpdateWorker>()
             .setInputData(workDataOf("version" to release.version, "name" to release.apkName, "url" to release.apkUrl, "size" to release.apkSize, "sha" to release.sha256))
@@ -321,6 +329,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     fun install(release: AppRelease) {
         if (busy) return
+        waiting = null
         if (!isHere(release)) { fetch(release); return }
         if (!context.packageManager.canRequestPackageInstalls()) {
             // Android asks once whether BBM-Tube may install apps; the update goes on when the user comes back.
@@ -358,7 +367,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     }
 
     /** Android's answer about an install; success restarts the app, so only the rest gets here. */
-    internal fun installFailed(message: String?, cancelled: Boolean) {
+    internal fun installFailed(message: String?, cancelled: Boolean, id: Int = -1) {
+        // The end of an earlier try, let go of for this one.
+        if (id != -1 && session != -1 && id != session) return
         question = null
         notices.installAsked()
         asked = false
@@ -396,8 +407,13 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         (if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else p.signatures).orEmpty()
             .map { s -> MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
 
+    /** The install Android was asked for last. */
+    @Volatile private var session = -1
+
     private fun handOver(file: File) {
         val installer = context.packageManager.packageInstaller
+        // A try whose question was never answered keeps a whole copy of the app: it goes before the next one.
+        val before = runCatching { installer.mySessions.map { it.sessionId } }.getOrDefault(emptyList())
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
@@ -405,6 +421,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val id = installer.createSession(params)
+        session = id
+        before.forEach { runCatching { installer.abandonSession(it) } }
         try {
             installer.openSession(id).use { session ->
                 session.openWrite("bbm-tube", 0, file.length()).use { out ->
@@ -633,7 +651,7 @@ class InstallReceiver : BroadcastReceiver() {
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                     ?.let(updater::ask)
             PackageInstaller.STATUS_SUCCESS -> Unit
-            else -> updater.installFailed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), status == PackageInstaller.STATUS_FAILURE_ABORTED)
+            else -> updater.installFailed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), status == PackageInstaller.STATUS_FAILURE_ABORTED, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))
         }
     }
 }

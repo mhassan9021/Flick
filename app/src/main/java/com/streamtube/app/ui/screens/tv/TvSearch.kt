@@ -89,13 +89,20 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     /** The whole keyboard, which gives the remote back to the key it was on, and the list beside it. */
     val board = remember { FocusRequester() }
     val beside = remember { FocusRequester() }
+    // New results take the remote; without this it would stay on the letters.
+    // Once for each search: more results, or a filter that lets some go, leave the remote where it is.
+    var landed by remember { mutableStateOf<Any?>(null) }
+    /** The result the remote was on last: back from a channel, it is there again. */
+    var last by rememberSaveable { mutableStateOf(0) }
+    val editButton = remember { FocusRequester() }
+    var onPage by remember { mutableStateOf(false) }
     // Each press works on what the last one left, however quickly they come.
     fun edit(change: (Typing) -> Typing) { val next = change(line); if (next.text != line.text) vm.input.value = next.text; line = next; typing = true }
     fun go(q: String) {
         if (q.isBlank() || actions.handleLink(q.trim())) return
-        line = Typing(q); typing = false; vm.submit(q)
+        line = Typing(q); vm.input.value = q; typing = false; landed = null; last = 0; vm.submit(q)
     }
-    LaunchedEffect(Unit) { if (!initial.isNullOrBlank() && submitted == null) vm.submit(initial); delay(80); runCatching { keys.requestFocus() } }
+    LaunchedEffect(Unit) { if (!initial.isNullOrBlank() && submitted == null) { vm.input.value = initial; vm.submit(initial) }; delay(80); runCatching { keys.requestFocus() } }
 
     LaunchedEffect(edits) { if (edits > 0) { delay(60); runCatching { keys.requestFocus() } } }
     val state by vm.results.collectAsState()
@@ -105,9 +112,8 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     val suggestions by vm.suggestions.collectAsState()
     val history by vm.history.collectAsState()
     val found = remember(state.items, rules) { rules?.apply(state.items, allowShorts = true) ?: state.items }
-    // New results take the remote; without this it would stay on the letters.
-    // Once for each search: more results, or a filter that lets some go, leave the remote where it is.
-    var landed by remember { mutableStateOf<Any?>(null) }
+    // While it looks, and where it finds nothing, the remote waits on "Edit" instead of wherever it falls.
+    LaunchedEffect(typing, submitted, found.isEmpty()) { if (!typing && submitted != null && found.isEmpty()) { delay(120); if (!onPage) runCatching { editButton.requestFocus() } } }
     LaunchedEffect(typing, found.isNotEmpty(), submitted, filter) {
         val now = submitted to filter
         if (typing) landed = null
@@ -118,11 +124,11 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     var typed by remember { mutableStateOf(false) }
     Row(
         // A keyboard, or a phone used as the remote, can simply type.
-        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize().onFocusChanged { onPage = it.hasFocus }.onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent
             if (k.action != KeyEvent.ACTION_DOWN || system) return@onPreviewKeyEvent false
             when {
-                k.keyCode == KeyEvent.KEYCODE_DEL -> { edit(Typing::erase); true }
+                k.keyCode == KeyEvent.KEYCODE_DEL -> { if (!typing) edits++; edit(Typing::erase); true }
                 k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && typed && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { typed = false; go(line.text); true }
                 k.unicodeChar in 32..Character.MAX_CODE_POINT && k.keyCode != KeyEvent.KEYCODE_ENTER && k.keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     // From the results it goes back to the keyboard, which then has the remote.
@@ -149,17 +155,17 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                 Text(if (text.isBlank()) "Recent searches" else "Suggestions", Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).height(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
                 if (lines == 0) Text("Type with the remote, or press the microphone.", Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 20.sp)
                 else LazyColumn(Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) board.requestFocus() } }.focusRequester(beside).focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 40.dp)) {
-                    items(lines) { i ->
+                    items(lines, key = { if (it < old.size) "old ${old[it]}" else "new ${fresh[it - old.size]}" }) { i ->
                         val q = if (i < old.size) old[i] else fresh[i - old.size]
                         TvLine(if (i < old.size) Icons.Outlined.History else Icons.Outlined.Search, q) { go(q) }
                     }
                 }
             } else {
                 TvHeader("Results for $submitted", "Hold OK on a video for more") {
-                    TvPill("Edit", icon = Icons.Outlined.Keyboard) { typing = true; edits++ }
+                    TvPill("Edit", Modifier.focusRequester(editButton), icon = Icons.Outlined.Keyboard) { typing = true; edits++ }
                     TvPill("Speak", icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
                 }
-                TvPills(SearchFilter.entries.map { it.label }, filter.ordinal) { vm.setFilter(SearchFilter.entries[it]) }
+                TvPills(SearchFilter.entries.map { it.label }, filter.ordinal) { last = 0; vm.setFilter(SearchFilter.entries[it]) }
                 val error = state.error
                 when {
                     state.loading && found.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -171,7 +177,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                         val more = rememberTvMore(submitted to filter, found.size, state.loadingMore, state.moreError, state.endReached, { vm.loadMore() }, { vm.retryMore() })
                         TvMoreBox(more, Modifier.fillMaxSize()) { LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize().focusRestorer(results).focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
                             items(found.size, key = { found[it].key }) { i ->
-                                val m = more.cell(i).then(if (i == 0) Modifier.focusRequester(results) else Modifier)
+                                val m = more.cell(i).onFocusChanged { if (it.hasFocus) last = i }.then(if (i == last.coerceAtMost(found.lastIndex)) Modifier.focusRequester(results) else Modifier)
                                 when (val item = found[i]) {
                                     is VideoItem -> TvCell(item, progress[item.id] ?: 0f, modifier = m)
                                     is ChannelItem -> Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) { TvChannel(item.name, item.avatar, m) { actions.openChannel(item.url, item.name) } }

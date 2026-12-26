@@ -1,5 +1,6 @@
 package com.streamtube.app.ui
 
+import com.streamtube.app.ui.screens.tv.wallpaper
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
@@ -249,11 +250,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun listen(search: ((String) -> Unit)?) { searchBySpeech = search; listening = true }
                 override fun openSettings(category: String?) { collapsePlayer(); go(SettingsRoute(category)) }
                 override fun moveChannels(code: String?) { movingCode = code; movingChannels = true }
-                override fun openHistory() { go(HistoryRoute) }
+                override fun openHistory() { collapsePlayer(); go(HistoryRoute) { launchSingleTop = true } }
                 override fun openAccount() { collapsePlayer(); go(AccountRoute) { launchSingleTop = true } }
-                override fun openDownloads() { collapsePlayer(); go(DownloadsRoute) }
+                override fun openDownloads() { collapsePlayer(); go(DownloadsRoute) { launchSingleTop = true } }
                 override fun openNotices() { collapsePlayer(); go(NoticesRoute) }
-                override fun openSubscriptionsManager() { go(ChannelsRoute) }
+                override fun openSubscriptionsManager() { collapsePlayer(); go(ChannelsRoute) { launchSingleTop = true } }
                 override fun showVideoMenu(video: VideoItem, playlistId: Long?, fromHistory: Boolean) { menuFor = MenuTarget(video, playlistId, fromHistory) }
                 override fun download(video: VideoItem) {
                     if (blocked()) return
@@ -339,7 +340,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     return true
                 }
                 private fun collapsePlayer() {
-                    if (sheet.progress.value > 0.5f && manager.state.value.current != null) scope.launch { sheet.collapse() }
+                    if (sheet.progress.value > 0.5f && manager.state.value.current != null) {
+                        // The remote goes to the page that opens, not to the video that now plays below it.
+                        homeward = true
+                        scope.launch { sheet.collapse(); kotlinx.coroutines.delay(2_000); homeward = false }
+                    }
                 }
             }
         }
@@ -349,6 +354,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 when {
                     // Shared from another app because it doesn't open here by itself yet: said once.
                     it == LINKS_HINT -> actions.toast("YouTube links can open here by themselves", "Set up") { settingLinks = true }
+                    // Opened from the TV's own Home: the first page, unless a video fills the screen.
+                    it == "streamtube://open/home" -> if (sheet.progress.value < 0.5f || manager.state.value.current == null) actions.goHome()
                     it == "streamtube://open/search" -> actions.openSearch()
                     it == "streamtube://open/voice" -> actions.listen()
                     it == "streamtube://open/transfer" -> actions.moveChannels()
@@ -377,7 +384,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(Unit) {
             var getting = false
             container.updater.state.collect { s ->
-                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting) actions.toast("BBM-Tube ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
+                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting && !television) actions.toast("BBM-Tube ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
                 if (s is com.streamtube.app.data.update.UpdateState.Error && getting) actions.toast("The update stopped", "View") { actions.openNotices() }
                 getting = s is com.streamtube.app.data.update.UpdateState.Downloading
             }
@@ -482,7 +489,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
             val start: Any = remember {
                 when (settings.startPage) {
-                    "shorts" -> ShortsRoute
+                    // Without its place in the menu there would be no way on from there.
+                    "shorts" -> if (television && settings.hideShortsNavButton) HomeRoute else ShortsRoute
                     "subscriptions" -> SubscriptionsRoute
                     "library" -> LibraryRoute
                     else -> HomeRoute
@@ -543,6 +551,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Back goes from the videos to the one that plays below, then up to the menu. Not to the dock again
             // when the remote only just came from there: then Back means further out.
             var browsed by remember { mutableStateOf(false) }
+            val pace = remember { com.streamtube.app.ui.screens.tv.TvPace() }
             var dockByBack by remember { mutableStateOf(false) }
             fun toDock(): Boolean {
                 if (!inDock || !browsed || onDock || inMenu) return false
@@ -558,13 +567,23 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     if (inPage) return
                     kotlinx.coroutines.delay(65)
                 }
+                // An empty page has no place for the remote at all.
+                if (!inPage && !covered) runCatching { menuFocus.requestFocus() }
             }
-            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && (inMenu || onDock) && !covered) intoPage() }
+            // The panel of an update that is on its way: up from the menu.
+            val updateFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            var onUpdate by remember { mutableStateOf(false) }
+            fun toUpdate() = runCatching { updateFocus.requestFocus() }.getOrDefault(false)
+            // Somebody who walks along the menu while Home still loads keeps the remote.
+            var walking by remember { mutableStateOf(false) }
+            LaunchedEffect(enter, backStack?.id) { walking = false; if (enter > 0 && television && (inMenu || onDock || onUpdate) && !covered) intoPage() }
+            // One set for the bar and the side menu, so a download that ended isn't forgotten while a video covers them.
+            val transfers = if (television) com.streamtube.app.ui.screens.tv.rememberTvTransfers() else null
             // A page chosen in the menu, or come back to, takes the remote. Search places it itself.
             LaunchedEffect(backStack?.id, covered) {
-                if (!television || dest == null || dest.hasRoute<SearchRoute>()) return@LaunchedEffect
                 val fromVideo = wasCovered
                 wasCovered = covered
+                if (!television || dest == null || dest.hasRoute<SearchRoute>()) return@LaunchedEffect
                 kotlinx.coroutines.delay(DURATION + 16L)
                 // Straight from the full screen the remote goes to the dock, not into the page above it.
                 if (!covered && !(inDock && !homeward && (fromVideo || onDock)) && (inMenu || !inPage)) intoPage()
@@ -589,16 +608,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close BBM-Tube") }
             }
 
+            val wall = if (television) com.streamtube.app.ui.screens.tv.rememberTvWallpaper() else null
             val behindGlass = dev.chrisbanes.haze.rememberHazeState()
             // How many panels look through it: the page is recorded for them only while there is one.
             val panels = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-            CompositionLocalProvider(LocalGlass provides if (settings.glassTheme && !television) behindGlass else null, com.streamtube.app.ui.components.LocalGlassUsers provides panels, com.streamtube.app.ui.screens.tv.LocalTvRail provides rail) {
+            CompositionLocalProvider(LocalGlass provides if (settings.glassTheme && !television) behindGlass else null, com.streamtube.app.ui.components.LocalGlassUsers provides panels, com.streamtube.app.ui.screens.tv.LocalTvRail provides rail, com.streamtube.app.ui.screens.tv.LocalTvWallpaper provides wall) {
             val glow = StreamTubeTheme.extra.glow
-            // A TV's pages lie on a soft light in the accent colour, so its glass has something to show.
-            val lit = if (television && settings.glassTheme) Modifier.drawBehind {
-                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.first().copy(alpha = 0.12f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f), size.width * 0.55f))
-                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.last().copy(alpha = 0.09f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height), size.width * 0.5f))
-            } else Modifier
+            // A TV's pages lie on a soft wallpaper in the accent's colours, so its glass has something to show.
+            val lit = if (wall != null) Modifier.wallpaper(wall) else Modifier
             // Nothing on a TV is blurred: recording the whole page for it is more than a small box can do each frame.
             Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
@@ -607,10 +624,16 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
                 CompositionLocalProvider(LocalShowButtons provides showButtons, LocalBarInset provides if (settings.glassBar && !television) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
+                val seeThrough = wall?.let { MaterialTheme.colorScheme.copy(surfaceContainer = com.streamtube.app.ui.screens.tv.paneColour(StreamTubeTheme.extra.isDark)) } ?: MaterialTheme.colorScheme
+                MaterialTheme(seeThrough, MaterialTheme.shapes, MaterialTheme.typography) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.onPreviewKeyEvent { if (it.nativeKeyEvent.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true; false }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.onPreviewKeyEvent {
+                        val k = it.nativeKeyEvent
+                        if (k.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true
+                        pace.tooSoon(k)
+                    }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
@@ -620,7 +643,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopEnterTransition = { edge -> if (television) popEnter(true) else swipeEnter(edge) },
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
-                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toDock = ::toDock, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
+                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, onSpared = { spare = 0 }, walking = { walking && inMenu }, inPage = inPage && !inMenu && !covered, toDock = ::toDock, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
                     page<ShortsRoute> { Above(if (settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
@@ -645,19 +668,29 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     }
                 }
                 }
+                }
+
+                // On these two pages Back would leave at once: the video that plays below comes first, as on Home.
+                androidx.activity.compose.BackHandler(television && inDock && !covered && inPage && browsed && (dest?.hasRoute<SubscriptionsRoute>() == true || dest?.hasRoute<LibraryRoute>() == true)) {
+                    if (!toDock()) nav.popBackStack()
+                }
+                if (television && !covered && dest?.hasRoute<WebSignInRoute>() != true) com.streamtube.app.ui.screens.tv.TvUpdateCard(
+                    updateFocus, inMenu, onHere = { onUpdate = it }, leave = { enter++ },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = (config.screenWidthDp * settings.tvEdge / 100f).dp + 20.dp, bottom = (config.screenHeightDp * settings.tvEdge / 100f).dp + miniSpace + 16.dp),
+                )
 
                 // Bottom navigation slides away as the player opens.
                 if (television && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
                     val news by container.notices.unread.collectAsState(0)
-                    fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
-                    // The page that is open already takes the remote; no other step would follow.
-                    fun visit(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { launchSingleTop = true } }
+                    // Each entry opens the page it names. Restoring what was last open above it would bring Downloads back for Home.
+                    fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } }
+                    val walks = Modifier.onPreviewKeyEvent { if (it.nativeKeyEvent.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walking = true; false }
                     if (barOnTop) {
                         fun place(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, open: () -> Unit) = com.streamtube.app.ui.screens.tv.TvPlace(key, label, icon, open)
                         com.streamtube.app.ui.screens.tv.TvBar(
                             before = buildList {
                                 if (inDock) add(place("playing", "Now playing", Icons.Rounded.PlayCircle) { runCatching { dockFocus.requestFocus() } })
-                                add(place("search", "Search", Icons.Rounded.Search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ })
+                                add(place("search", "Search", Icons.Rounded.Search) { go(SearchRoute(null)) })
                                 add(place("voice", "Voice", Icons.Rounded.Mic) { actions.listen() })
                                 add(place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() })
                                 add(place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ })
@@ -667,10 +700,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 if (!settings.hideShortsNavButton) add(place("shorts", "Shorts", Icons.Rounded.Bolt) { go(ShortsRoute) })
                                 add(place("subs", "Subscriptions", Icons.Rounded.Subscriptions) { go(SubscriptionsRoute) })
                                 add(place("library", "Library", Icons.Rounded.VideoLibrary) { go(LibraryRoute) })
-                                add(place("history", "History", Icons.Rounded.History) { visit(HistoryRoute) })
-                                add(place("downloads", "Downloads", Icons.Rounded.Download) { visit(DownloadsRoute) })
+                                add(place("history", "History", Icons.Rounded.History) { go(HistoryRoute) })
+                                add(place("downloads", "Downloads", Icons.Rounded.Download) { go(DownloadsRoute) })
                             },
-                            after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { visit(NoticesRoute) }, place("settings", "Settings", Icons.Rounded.Settings) { visit(SettingsRoute(null)) }),
+                            after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { go(NoticesRoute) }, place("settings", "Settings", Icons.Rounded.Settings) { go(SettingsRoute(null)) }),
                             current = when {
                                 dest == null -> null
                                 dest.hasRoute<SearchRoute>() -> "search"
@@ -684,24 +717,24 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 dest.hasRoute<LibraryRoute>() -> "library"
                                 else -> null
                             },
-                            modifier = Modifier.align(Alignment.TopCenter).onFocusChanged { inMenu = it.hasFocus }, here = menuFocus,
+                            modifier = Modifier.align(Alignment.TopCenter).onFocusChanged { inMenu = it.hasFocus }.then(walks), here = menuFocus, transfers = transfers!!, above = ::toUpdate,
                             edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp, onLeave = { enter++ },
                         )
                     } else com.streamtube.app.ui.screens.tv.TvRail(
                         buildList {
                             fun add(key: String, label: String, icon: Int, open: () -> Unit) = add(com.streamtube.app.ui.screens.tv.TvEntry(key, label, icon, open))
                             if (inDock) add("playing", "Now playing", R.drawable.woven_player) { runCatching { dockFocus.requestFocus() } }
-                            add("search", "Search", R.drawable.woven_search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ }
+                            add("search", "Search", R.drawable.woven_search) { go(SearchRoute(null)) }
                             add("move", "Move channels", R.drawable.woven_backup) { actions.moveChannels() }
                             add("voice", "Voice", R.drawable.woven_voice) { actions.listen() }
                             add("home", "Home", R.drawable.woven_home) { go(HomeRoute) }
                             if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
                             add("subs", "Subscriptions", R.drawable.woven_subscriptions) { go(SubscriptionsRoute) }
                             add("library", "Library", R.drawable.woven_library) { go(LibraryRoute) }
-                            add("history", "History", R.drawable.woven_history) { visit(HistoryRoute) }
-                            add("downloads", "Downloads", R.drawable.woven_downloads) { visit(DownloadsRoute) }
-                            add("notices", if (news > 0) "Notifications ($news)" else "Notifications", R.drawable.woven_bells) { visit(NoticesRoute) }
-                            add("settings", "Settings", R.drawable.woven_settings) { visit(SettingsRoute(null)) }
+                            add("history", "History", R.drawable.woven_history) { go(HistoryRoute) }
+                            add("downloads", "Downloads", R.drawable.woven_downloads) { go(DownloadsRoute) }
+                            add("notices", if (news > 0) "Notifications ($news)" else "Notifications", R.drawable.woven_bells) { go(NoticesRoute) }
+                            add("settings", "Settings", R.drawable.woven_settings) { go(SettingsRoute(null)) }
                         },
                         when {
                             dest == null -> null
@@ -716,7 +749,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             dest.hasRoute<LibraryRoute>() -> "library"
                             else -> null
                         },
-                        Modifier.align(Alignment.CenterStart).onFocusChanged { inMenu = it.hasFocus }, pinned = namesShown, here = menuFocus, onLeave = { enter++ },
+                        Modifier.align(Alignment.CenterStart).onFocusChanged { inMenu = it.hasFocus }.then(walks), transfers = transfers!!, above = ::toUpdate, pinned = namesShown, here = menuFocus, onLeave = { enter++ },
                         edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp,
                     )
                 }
@@ -789,7 +822,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         onClosed = { hooks.setPipSourceRect(null) },
                         onPipRectChanged = { rect -> hooks.setPipSourceRect(rect) },
                         onPip = hooks.enterPip, dockFocus = dockFocus, onDock = { onDock = it; if (it) browsed = false else dockByBack = false }, leaveDock = { if (dockByBack) runCatching { menuFocus.requestFocus() } else enter++ },
-                        dockUp = { enter++ }, dockHint = dest != null && tabs.any { dest.hasRoute(it.route::class) },
+                        dockUp = { enter++ },
+                        // Only what Back does at this moment.
+                        dockHint = when {
+                            onDock -> if (dockByBack) "Press Back for the menu" else "Press Back for your videos"
+                            browsed && !inMenu && dest != null && (dest.hasRoute<HomeRoute>() || dest.hasRoute<SubscriptionsRoute>() || dest.hasRoute<LibraryRoute>() || nav.previousBackStackEntry == null) -> "Press Back to control the video"
+                            else -> null
+                        },
                     )
                 }
 
@@ -830,8 +869,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // What was paused to listen goes on, unless the words were about it.
                 if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play) resume()
                 fun open(route: Any) {
-                    scope.launch { if (sheet.progress.value > 0.5f && manager.state.value.current != null) sheet.collapse() }
-                    nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+                    if (sheet.progress.value > 0.5f && manager.state.value.current != null) { homeward = true; scope.launch { sheet.collapse(); kotlinx.coroutines.delay(2_000); homeward = false } }
+                    // The page that was asked for, not what was last open above it.
+                    nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true }
                 }
                 when (ask) {
                     null, VoiceAsk.Pause -> Unit
@@ -889,29 +929,32 @@ private fun Pages.betweenTabs() = initialState.isTab() && targetState.isTab()
  * shared light, so there the old one goes before the new one appears.
  */
 private fun Pages.enter(tv: Boolean): EnterTransition = when {
-    tv -> fadeIn(tween(105, delayMillis = 35))
+    tv -> tvIn()
     targetState.isTab() -> tabIn()
     targetState.isSignIn() -> EnterTransition.None
     else -> slideInHorizontally(tween(SLIDE, easing = Settle)) { it }
 }
 private fun Pages.exit(tv: Boolean): ExitTransition = when {
-    tv -> fadeOut(tween(35))
+    tv -> tvOut()
     targetState.isTab() -> ExitTransition.None
     targetState.isSignIn() -> ExitTransition.None
     else -> slideOutHorizontally(tween(SLIDE, easing = Settle)) { -it / 4 }
 }
 private fun Pages.popEnter(tv: Boolean): EnterTransition = when {
-    tv -> fadeIn(tween(105, delayMillis = 35))
+    tv -> tvIn()
     betweenTabs() -> tabIn()
     initialState.isSignIn() -> EnterTransition.None
     else -> slideInHorizontally(tween(SLIDE, easing = Settle)) { -it / 4 }
 }
 private fun Pages.popExit(tv: Boolean): ExitTransition = when {
-    tv -> fadeOut(tween(35))
+    tv -> tvOut()
     betweenTabs() -> ExitTransition.None
     initialState.isSignIn() -> ExitTransition.None
     else -> slideOutHorizontally(tween(SLIDE, easing = Settle)) { it }
 }
+/** On a TV a page comes forward out of the glass, and the one before goes back into it: only the finished picture is moved. */
+private fun tvIn(): EnterTransition = fadeIn(tween(170, delayMillis = 45)) + androidx.compose.animation.scaleIn(tween(300, delayMillis = 45, easing = com.streamtube.app.ui.screens.tv.TvEase), initialScale = 0.975f)
+private fun tvOut(): ExitTransition = fadeOut(tween(70)) + androidx.compose.animation.scaleOut(tween(110), targetScale = 1.012f)
 private fun tabIn(): EnterTransition = fadeIn(tween(95), initialAlpha = 0.55f)
 
 /** The Back swipe: the page follows the finger, away from the edge it came from. */

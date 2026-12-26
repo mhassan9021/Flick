@@ -59,24 +59,25 @@ class TvPlace(val key: String, val label: String, val icon: ImageVector, val ope
  * lands on the place it is in. While something downloads, up once more leads to its capsule.
  */
 @Composable
-fun TvBar(
+internal fun TvBar(
     before: List<TvPlace>, places: List<TvPlace>, after: List<TvPlace>, current: String?, modifier: Modifier,
-    here: FocusRequester, edgeX: Dp = 0.dp, edgeY: Dp = 0.dp, onLeave: () -> Unit,
+    here: FocusRequester, transfers: TvTransfers, above: () -> Boolean, edgeX: Dp = 0.dp, edgeY: Dp = 0.dp, onLeave: () -> Unit,
 ) {
     val page = MaterialTheme.colorScheme.background
     val onEnd = (before + after).any { it.key == current }
-    val transfers = rememberTvTransfers()
+    val glass = LocalTvWallpaper.current != null
+    val lens = rememberTvLens()
     val capsule = remember { FocusRequester() }
     var inBar by remember { mutableStateOf(false) }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
-            .background(Brush.verticalGradient(0f to page.copy(alpha = 0.94f), 0.6f to page.copy(alpha = 0.76f), 1f to page.copy(alpha = 0f)))
+            .then(if (glass) Modifier else Modifier.background(Brush.verticalGradient(0f to page.copy(alpha = 0.94f), 0.6f to page.copy(alpha = 0.76f), 1f to page.copy(alpha = 0f))))
             .onFocusChanged { inBar = it.hasFocus }
             .onPreviewKeyEvent {
                 val first = it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0
                 when (it.key) {
                     Key.DirectionDown -> { if (first) onLeave(); true }
-                    Key.DirectionUp -> { if (first && transfers.any) runCatching { capsule.requestFocus() }; transfers.any }
+                    Key.DirectionUp -> { if (first && !above() && transfers.any) runCatching { capsule.requestFocus() }; true }
                     else -> false
                 }
             }
@@ -90,7 +91,9 @@ fun TvBar(
         val compact = room < 760.dp
         fun Modifier.at(key: String) = if (key == current) focusRequester(here) else this
         Row(
-            Modifier.padding(start = edgeX + 40.dp, end = edgeX + 40.dp, top = edgeY + 12.dp).fillMaxWidth().height(46.dp).fits(),
+            // One pane of glass across the top, and one light that glides along it.
+            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).then(if (glass) Modifier.tvGlass(CircleShape, over = true) else Modifier)
+                .lensHost(lens).padding(horizontal = 18.dp).fits(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.streamtube.app.ui.components.AppLogo(
@@ -99,20 +102,20 @@ fun TvBar(
             )
             Spacer(Modifier.weight(1f))
             // The remote goes left from Home to Time to spare, Search and Now playing.
-            BarPane { before.forEach { TvBarIcon(it, it.key == current, Modifier.at(it.key)) } }
+            BarPane(glass) { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
             Spacer(Modifier.width(8.dp))
             kept.forEachIndexed { i, p ->
                 val chosen = p.key == current
                 val lands = chosen || (i == 0 && !onEnd && current != "downloads" && kept.none { it.key == current })
                 val m = if (lands) Modifier.focusRequester(here) else Modifier
-                if (compact && !chosen) TvBarIcon(p, false, m) else TvBarName(p, chosen, m)
+                if (compact && !chosen) TvBarIcon(lens, p, false, m) else TvBarName(lens, p, chosen, m)
             }
             Spacer(Modifier.width(8.dp)); Spacer(Modifier.weight(1f))
-            BarPane {
-                after.forEach { TvBarIcon(it, it.key == current, Modifier.at(it.key)) }
+            BarPane(glass) {
+                after.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) }
                 if (download != null) Box {
                     var reached by remember { mutableStateOf(false) }
-                    TvTransferCapsule(transfers, Modifier.focusRequester(capsule).at("downloads"), current == "downloads", { reached = it }, download.open)
+                    TvTransferCapsule(transfers, Modifier.focusRequester(capsule).at("downloads").lensSpot(lens), current == "downloads", { reached = it }, download.open)
                     if (reached) Tip(if (transfers.any) transfers.title() else download.label, toEnd = transfers.any)
                     else if (inBar && transfers.any) Tip("Press up", toEnd = true)
                 }
@@ -134,26 +137,26 @@ internal fun Modifier.fits() = layout { inner, limits ->
 
 /** One pane of glass under a few icons. */
 @Composable
-private fun BarPane(content: @Composable RowScope.() -> Unit) {
+private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
     val rim = MaterialTheme.colorScheme.onSurface
     val dark = StreamTubeTheme.extra.isDark
     Row(
-        Modifier.height(44.dp).background(rim.copy(alpha = if (dark) 0.07f else 0.05f), CircleShape)
-            .border(1.dp, com.streamtube.app.ui.components.glassRim(dark, StreamTubeTheme.extra.glow.last()), CircleShape).padding(horizontal = 3.dp),
+        Modifier.height(44.dp).then(
+            if (glass) Modifier else Modifier.background(rim.copy(alpha = if (dark) 0.07f else 0.05f), CircleShape).border(1.dp, com.streamtube.app.ui.components.glassRim(dark, StreamTubeTheme.extra.glow.last()), CircleShape)
+        ).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
 }
 
 @Composable
-private fun TvBarName(p: TvPlace, chosen: Boolean, modifier: Modifier) {
+private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     Box(
-        modifier.onFocusChanged { focused = it.isFocused }.height(38.dp).clip(CircleShape)
+        modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(38.dp).clip(CircleShape)
             .drawBehind {
-                if (focused) drawRect(ink)
-                else if (chosen) {
+                if (chosen && !focused) {
                     drawRect(ink.copy(alpha = 0.10f))
                     // A short line of the accent's light says which page is open.
                     val w = 18.dp.toPx(); val h = 2.5.dp.toPx()
@@ -165,12 +168,12 @@ private fun TvBarName(p: TvPlace, chosen: Boolean, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         // One weight for all: names that grew bold would push the others about.
-        Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else ink.copy(alpha = if (chosen) 1f else 0.82f), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(p.label, color = lensInk(focused, ink.copy(alpha = if (chosen) 1f else 0.86f)), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun TvBarIcon(place: TvPlace, chosen: Boolean, modifier: Modifier) {
+private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.7f, stiffness = 520f), label = "barIcon")
     val ink = MaterialTheme.colorScheme.onSurface
@@ -178,11 +181,11 @@ private fun TvBarIcon(place: TvPlace, chosen: Boolean, modifier: Modifier) {
     val rest = if (place.key == "voice") MaterialTheme.colorScheme.primary else ink.copy(alpha = 0.92f)
     Box(contentAlignment = Alignment.Center) {
         Box(
-            modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.onFocusChanged { focused = it.isFocused }.size(38.dp).clip(CircleShape)
-                .drawBehind { if (focused) drawRect(ink) else if (chosen) drawRect(ink.copy(alpha = 0.18f)) }
+            modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(38.dp).clip(CircleShape)
+                .drawBehind { if (chosen && !focused) drawRect(ink.copy(alpha = 0.18f)) }
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
-        ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.background else rest) }
+        ) { Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest)) }
         if (focused) Tip(place.label)
     }
 }

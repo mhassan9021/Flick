@@ -156,7 +156,7 @@ fun PlayerSettingsSheet(
                         }
                         Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.pickQuality(0); onDismiss() }
                         state.qualities.forEach { q ->
-                            Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "2K" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape) {
+                            Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "2K" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape, q.height) {
                                 manager.pickQuality(q.height); onDismiss()
                             }
                         }
@@ -251,12 +251,13 @@ private fun ToggleRow(icon: ImageVector, title: String, checked: Boolean, compac
 }
 
 @Composable
-private fun Choice(title: String, badge: String?, selected: Boolean, compact: Boolean = false, onClick: () -> Unit) {
+private fun Choice(title: String, badge: String?, selected: Boolean, compact: Boolean = false, quality: Int = 0, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = if (compact) 8.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.Check, null, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
         Spacer(Modifier.width(20.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        if (badge != null) {
+        if (badge != null && quality > 0 && com.streamtube.app.ui.LocalTelevision.current) com.streamtube.app.ui.screens.tv.QualityTag(quality, Modifier.padding(start = 12.dp))
+        else if (badge != null) {
             Spacer(Modifier.width(6.dp))
             Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }

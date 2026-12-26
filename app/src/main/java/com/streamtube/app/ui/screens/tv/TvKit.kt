@@ -82,25 +82,28 @@ fun TvHeader(title: String, subtitle: String? = null, actions: @Composable RowSc
 
 /** A button for the remote: glass at rest, the accent's light while it has the focus. */
 @Composable
-fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, chosen: Boolean = false, onClick: () -> Unit) {
+internal fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, chosen: Boolean = false, lens: TvLens? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "tvPill")
     val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val ink = MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(21.dp)
+    // On the light page a button is white glass, not grey.
+    val dark = StreamTubeTheme.extra.isDark
+    val pane = if (dark) ink.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f)
     Row(
-        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.height(42.dp).defaultMinSize(minWidth = 42.dp).clip(shape)
+        modifier.then(if (lens != null) Modifier.lensSpot(lens) else Modifier.graphicsLayer { scaleX = grow; scaleY = grow }).onFocusChanged { focused = it.isFocused }.height(42.dp).defaultMinSize(minWidth = 42.dp).clip(shape)
             .drawBehind {
-                if (focused) drawRect(lit)
-                else if (chosen) { drawRect(ink.copy(alpha = 0.18f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.32f), androidx.compose.ui.graphics.Color.Transparent))) }
-                else drawRect(ink.copy(alpha = 0.09f))
+                if (focused) { if (lens == null) drawRect(lit) }
+                else if (chosen) { drawRect(if (dark) ink.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.32f), androidx.compose.ui.graphics.Color.Transparent))) }
+                else drawRect(pane)
             }
             .border(1.dp, ink.copy(alpha = if (focused) 0.6f else if (chosen) 0.3f else 0.12f), shape)
             .pressable(onClick = onClick, corner = 21.dp, highlight = false, ring = false).semantics { contentDescription = label; selected = chosen }.padding(horizontal = 15.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (focused) MaterialTheme.colorScheme.background else ink
+        val c = if (lens != null) lensInk(focused, ink) else if (focused) MaterialTheme.colorScheme.background else ink
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = c); Spacer(Modifier.width(8.dp)) }
         Text(label, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
@@ -109,8 +112,9 @@ fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
 /** A row of choices; coming back to it, the remote finds the one it left. */
 @Composable
 fun TvPills(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    LazyRow(modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        items(labels.size) { i -> TvPill(labels[i], chosen = i == chosen) { onSelect(i) } }
+    val lens = rememberTvLens()
+    LazyRow(modifier.lensHost(lens).focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        items(labels.size) { i -> TvPill(labels[i], chosen = i == chosen, lens = lens) { onSelect(i) } }
     }
 }
 
@@ -142,13 +146,13 @@ fun TvTile(woven: Int, label: String, detail: String?, modifier: Modifier = Modi
 /** A list of places down the side of a page; resting on one shows it. */
 @Composable
 fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (String) -> Unit) {
-    val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val ink = MaterialTheme.colorScheme.onSurface
     val here = remember { androidx.compose.ui.focus.FocusRequester() }
+    val lens = rememberTvLens()
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { here.requestFocus() } }
     androidx.compose.foundation.lazy.LazyColumn(
-        Modifier.fillMaxSize().focusRestorer(here).focusGroup(), contentPadding = PaddingValues(start = 12.dp, end = 8.dp, bottom = 40.dp),
+        Modifier.fillMaxSize().lensHost(lens, 14.dp).focusRestorer(here).focusGroup(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         state = androidx.compose.foundation.lazy.rememberLazyListState((entries.indexOfFirst { it.first == open } - 2).coerceAtLeast(0)),
     ) {
@@ -158,16 +162,15 @@ fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (St
             // The page follows once the remote rests, so passing over the list stays quick.
             androidx.compose.runtime.LaunchedEffect(focused) { if (focused && key != open) { kotlinx.coroutines.delay(160); onOpen(key) } }
             Row(
-                Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(48.dp).clip(RoundedCornerShape(16.dp))
+                Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(46.dp).clip(RoundedCornerShape(14.dp))
                     .drawBehind {
-                        if (focused) drawRect(lit)
-                        else if (key == open) { drawRect(ink.copy(alpha = 0.13f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.26f), androidx.compose.ui.graphics.Color.Transparent))) }
+                        if (key == open && !focused) { drawRect(ink.copy(alpha = 0.13f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.26f), androidx.compose.ui.graphics.Color.Transparent))) }
                     }
                     .pressable(onClick = { onOpen(key) }, corner = 16.dp, highlight = false, ring = false).semantics { selected = key == open }.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 com.streamtube.app.ui.components.WovenIcon(icon, 34.dp)
-                Text(label, color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = if (focused || key == open) FontWeight.Bold else FontWeight.Medium,
+                Text(label, color = lensInk(focused, ink), fontSize = 15.sp, fontWeight = if (key == open) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
         }

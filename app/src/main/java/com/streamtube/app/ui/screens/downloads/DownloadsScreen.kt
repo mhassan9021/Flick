@@ -245,7 +245,7 @@ fun DownloadsScreen() {
         val television = com.streamtube.app.ui.LocalTelevision.current
         @Composable fun Empty() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 36.dp), contentAlignment = Alignment.Center) {
-                if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
+                if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", if (television) "Hold OK on any video and choose Download, or paste a link from another site with the button at the top." else "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
                 else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
             }
         }
@@ -631,9 +631,11 @@ private fun DoneCard(
     onOpen: () -> Unit, onPick: () -> Unit, onOpenExternally: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // The remote can't reach the small button at the end of the row: holding OK opens what it opens.
+    val tv = com.streamtube.app.ui.LocalTelevision.current
     val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent, label = "pickedColour")
     Row(
-        modifier.fillMaxWidth().clip(CardShape).background(back).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = onPick, onLongClickLabel = "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
+        modifier.fillMaxWidth().clip(CardShape).background(back).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = { if (tv && !selecting) menu = true else onPick() }, onLongClickLabel = if (tv) "More" else "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.Center) {

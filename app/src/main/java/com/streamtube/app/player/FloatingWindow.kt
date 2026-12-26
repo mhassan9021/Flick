@@ -370,9 +370,11 @@ class FloatingWindow(private val c: AppContainer) {
         private fun listen(on: Boolean) {
             if (!television) return
             val none = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            val had = params.flags and none == 0
             params.flags = if (on) params.flags and none.inv() else params.flags or none
             apply()
-            if (on) root.post { (open ?: play).requestFocus() }
+            // Pressing Pause must not take the remote away from it.
+            if (on && !had) root.post { (open ?: play).requestFocus() }
         }
 
         private fun playState() {

@@ -1,5 +1,11 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -99,7 +105,6 @@ internal class TvTransfers {
     private val seen = HashSet<Long>()
     private val leaving = HashMap<Long, Long>()
     private var all = emptyList<DownloadEntity>()
-    private var updateLeaves = 0L
     private var given: UpdateState = UpdateState.Idle
 
     var downloads by mutableStateOf(emptyList<DownloadEntity>()); private set
@@ -122,7 +127,6 @@ internal class TvTransfers {
     }
 
     fun take(state: UpdateState, now: Long = System.currentTimeMillis()) {
-        if (state is UpdateState.Ready && given !is UpdateState.Ready) updateLeaves = now + READY
         given = state
         sweep(now)
     }
@@ -136,17 +140,17 @@ internal class TvTransfers {
         }.sortedBy { it.createdAt }
         update = when (val s = given) {
             is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Installing -> s
-            is UpdateState.Ready -> if (stays(updateLeaves)) s else UpdateState.Idle
+            // It waits to be installed, however long that takes.
+            is UpdateState.Ready -> s
             is UpdateState.Error -> if (s.release != null) s else UpdateState.Idle
             else -> UpdateState.Idle
         }
-        return (downloads.mapNotNull { leaving[it.id] } + listOfNotNull(updateLeaves.takeIf { update is UpdateState.Ready })).minOrNull()
+        return (downloads.mapNotNull { leaving[it.id] } + emptyList<Long>()).minOrNull()
     }
 
     companion object {
         internal const val SAVED = 9_000L
         private const val FAILED = 20_000L
-        private const val READY = 30_000L
     }
 }
 
@@ -215,7 +219,8 @@ internal fun TvTransferCapsule(t: TvTransfers, modifier: Modifier, chosen: Boole
     Row(
         modifier.onFocusChanged { focused = it.isFocused; t.held = it.isFocused; onReach(it.isFocused) }.height(38.dp).then(if (b == null) Modifier.width(38.dp) else Modifier).clip(CircleShape)
             .drawBehind {
-                if (focused) drawRect(scheme.onSurface)
+                // The bar's own light lies under it while the remote is here.
+                if (focused) Unit
                 else if (b != null) drawRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.24f) }))
                 else if (chosen) drawRect(scheme.onSurface.copy(alpha = 0.18f))
             }
@@ -323,25 +328,82 @@ private fun DownloadRow(d: DownloadEntity, pace: Pace?, pause: () -> Unit, retry
     }
 }
 
+/**
+ * A new version on its way floats over every page, with its progress: up from the menu leads to it, and OK does the
+ * next sensible thing. "Hide" puts it away until something new happens; it stays in the bar.
+ */
 @Composable
-private fun UpdateRow(c: AppContainer, state: UpdateState, onDismiss: () -> Unit) {
+internal fun TvUpdateCard(focus: androidx.compose.ui.focus.FocusRequester, inMenu: Boolean, onHere: (Boolean) -> Unit, leave: () -> Unit, modifier: Modifier) {
+    val c = LocalContainer.current
+    val state by c.updater.state.collectAsState()
+    val later = com.streamtube.app.ui.LocalSettings.current.updateLater
+    val release = state.about
+    // What it was about when it was put away.
+    var hidden by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Only a download that was begun is offered here again; the first question has a card of its own.
+    var begun by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var reached by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
+    (state as? UpdateState.Downloading)?.let { d -> androidx.compose.runtime.SideEffect { begun = d.release.version; if (d.progress > 0f || !d.waiting) reached = d.progress } }
+    val stage = "${release?.version} ${state::class.simpleName}"
+    var here by remember { mutableStateOf(false) }
+    val shown = release != null && hidden != stage && when (state) {
+        is UpdateState.Available -> begun == release.version
+        is UpdateState.Ready -> !later.startsWith("${release.version} ")
+        else -> true
+    }
+    LaunchedEffect(shown) { if (!shown && here) { here = false; onHere(false); leave() } }
+    if (!shown || release == null) return
+    androidx.activity.compose.BackHandler(here) { leave() }
+    val width by androidx.compose.animation.core.animateDpAsState(if (here) 540.dp else 408.dp, spring(dampingRatio = 0.9f, stiffness = 420f), label = "updateCard")
+    OnPanel {
+        Column(
+            modifier.width(width).onFocusChanged { here = it.hasFocus; onHere(it.hasFocus) }
+                .onPreviewKeyEvent {
+                    // It stands by itself: up and down lead back to the page, left does so from its first button.
+                    if (it.key != Key.DirectionUp && it.key != Key.DirectionDown) false
+                    else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) leave(); true }
+                }
+                .panel(RoundedCornerShape(28.dp)).focusGroup().padding(8.dp),
+        ) {
+            UpdateRow(c, state, onDismiss = {}, main = Modifier.focusRequester(focus), line = 8.dp, stopped = reached.takeIf { state is UpdateState.Available }, floating = true) {
+                if (here) {
+                    SecondAct(Icons.Rounded.Info, "What's new", false) { c.updater.showDialog(true) }
+                    SecondAct(Icons.Rounded.Close, "Hide", false) { leave(); hidden = stage }
+                }
+            }
+            Text(
+                if (here) "Press Back for your videos" else if (inMenu) "Press Up to reach this" else "To reach this: Back to the menu, then Up",
+                Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateRow(
+    c: AppContainer, state: UpdateState, onDismiss: () -> Unit, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, stopped: Float? = null, floating: Boolean = false,
+    second: (@Composable RowScope.() -> Unit)? = null,
+) {
     val release = state.about ?: return
     val (sign, act) = when (state) {
         is UpdateState.Downloading -> Icons.Rounded.Pause to "Pause"
         is UpdateState.Ready -> Icons.Rounded.InstallMobile to "Install"
         is UpdateState.Installing -> null to "Installing"
         is UpdateState.Error -> Icons.Rounded.Refresh to "Try again"
-        else -> Icons.Rounded.Download to "Download"
+        else -> Icons.Rounded.Download to if (stopped != null) "Go on" else "Download"
     }
+    val size = release.apkSize.takeIf { it > 0 }
     val detail = when (state) {
-        is UpdateState.Downloading -> if (state.waiting) "Waiting for the connection" else Format.meta(percent(state.progress), release.apkSize.takeIf { it > 0 }?.let(Format::bytes))
+        is UpdateState.Downloading -> if (state.waiting) Format.meta("Waiting for the connection", percent(state.progress).takeIf { state.progress > 0f })
+            else Format.meta(percent(state.progress), size?.let { "${Format.bytes((it * state.progress).toLong())} of ${Format.bytes(it)}" })
+        is UpdateState.Available if stopped != null -> "Paused at ${percent(stopped)}"
         is UpdateState.Ready -> "Ready to install"
         is UpdateState.Installing -> "Being installed"
         is UpdateState.Error -> state.message
         else -> Format.meta("New version", release.apkSize.takeIf { it > 0 }?.let(Format::bytes))
     }
     TransferRow(
-        "BBM-Tube ${release.version}", detail, (state as? UpdateState.Downloading)?.progress, sign, act,
+        if (floating) "Update to BBM-Tube ${release.version}" else "BBM-Tube ${release.version}", detail, (state as? UpdateState.Downloading)?.progress ?: stopped ?: if (floating && (state is UpdateState.Ready || state is UpdateState.Installing)) 1f else null, sign, act,
         onClick = {
             when (state) {
                 is UpdateState.Downloading -> c.updater.stop()
@@ -350,13 +412,14 @@ private fun UpdateRow(c: AppContainer, state: UpdateState, onDismiss: () -> Unit
                 else -> c.updater.fetch(release)
             }
         },
-        second = { SecondAct(Icons.Rounded.Info, "What's new", false) { onDismiss(); c.updater.showDialog(true) } },
-    ) { Box(Modifier.width(92.dp).height(52.dp), contentAlignment = Alignment.Center) { WovenIcon(R.drawable.ic_logo_badge, 48.dp) } }
+        second = second ?: { SecondAct(Icons.Rounded.Info, "What's new", false) { onDismiss(); c.updater.showDialog(true) } },
+        main = main, line = line,
+    ) { Box(Modifier.width(if (floating) 52.dp else 92.dp).height(52.dp), contentAlignment = Alignment.Center) { WovenIcon(R.drawable.ic_logo_badge, 48.dp) } }
 }
 
 /** One transfer: its picture, its name, how far it is and what OK does; to its right, the other thing one may want. */
 @Composable
-private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, picture: @Composable () -> Unit) {
+private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, picture: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val glow = StreamTubeTheme.extra.glow
@@ -364,7 +427,7 @@ private fun TransferRow(title: String, detail: String, progress: Float?, sign: I
     val shape = RoundedCornerShape(20.dp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.height(80.dp).clip(shape).drawBehind { drawRect(if (focused) scheme.onSurface else scheme.onSurface.copy(alpha = 0.07f)) }
+            Modifier.weight(1f).then(main).onFocusChanged { focused = it.isFocused }.height(80.dp).clip(shape).drawBehind { drawRect(if (focused) scheme.onSurface else scheme.onSurface.copy(alpha = 0.07f)) }
                 .pressable(onClick = onClick, corner = 20.dp, highlight = false, ring = false)
                 .semantics { contentDescription = "$act: $title, $detail"; if (progress != null) progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -375,7 +438,7 @@ private fun TransferRow(title: String, detail: String, progress: Float?, sign: I
                 Text(detail, color = ink.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (progress != null) {
                     val at = animateFloatAsState(progress.coerceIn(0f, 1f), spring(dampingRatio = 1f, stiffness = 120f), label = "transfer")
-                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).drawBehind {
+                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(line).drawBehind {
                         val round = CornerRadius(size.height / 2)
                         drawRoundRect(ink.copy(alpha = 0.18f), cornerRadius = round)
                         if (at.value > 0f) drawRoundRect(Brush.horizontalGradient(glow, 0f, size.width * at.value), size = Size(maxOf(size.width * at.value, size.height), size.height), cornerRadius = round)
@@ -414,7 +477,11 @@ private fun SecondAct(icon: ImageVector, label: String, asks: Boolean, onClick: 
 /** The same, at the foot of the side menu. */
 @Composable
 internal fun TvTransferEntry(t: TvTransfers, open: Boolean, tall: androidx.compose.ui.unit.Dp, modifier: Modifier) {
-    if (!t.any) return
+    if (!t.any) {
+        // It may end while its panel is open or the remote is on it: neither is left behind for the next one.
+        androidx.compose.runtime.SideEffect { t.open = false; t.held = false }
+        return
+    }
     val b = brief(t.downloads, t.update)
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme

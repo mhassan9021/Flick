@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Opened anew from the TV's own Home: the app's Home comes, not the page that was left some time ago.
+        if (television && intent.action == Intent.ACTION_MAIN && intent.extras?.isEmpty != false && !container.floating.shown.value) lifecycleScope.launch { links.emit("streamtube://open/home") }
         handleIntent(intent)
     }
 
@@ -405,12 +407,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     }
 
     private val leftTv = Runnable {
-        if (!isInPictureInPictureMode && !container.floating.shown.value) container.player.player.pause()
+        if (!isInPictureInPictureMode && !container.floating.shown.value) container.player.leave()
     }
 
     override fun onResume() {
         super.onResume()
         window.decorView.removeCallbacks(leftTv)
+        if (television) container.player.arrive()
+        container.updater.resumed()
         if (!isInPictureInPictureMode) {
             // Opened again from the TV's own Home: straight back to the video that was in the window.
             if (television && container.floating.shown.value) openPlayer.trySend(Unit)

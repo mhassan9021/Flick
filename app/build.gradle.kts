@@ -49,7 +49,7 @@ android {
     flavorDimensions += "device"
     productFlavors {
         create("phone") { dimension = "device"; buildConfigField("boolean", "TELEVISION", "false") }
-        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; buildConfigField("boolean", "TELEVISION", "true") }
+        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; versionCode = 213; versionName = "2.0.13"; buildConfigField("boolean", "TELEVISION", "true") }
     }
 
     signingConfigs {

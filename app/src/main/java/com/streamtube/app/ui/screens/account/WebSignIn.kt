@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.account
 
+import androidx.compose.runtime.LaunchedEffect
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -138,6 +139,11 @@ fun WebSignInScreen(onDone: (String?) -> Unit) {
             }
         }
     }
+
+    // Many TVs have no web page view at all.
+    val device = androidx.compose.ui.platform.LocalContext.current
+    val able = remember { device.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW) && runCatching { WebView.getCurrentWebViewPackage() != null }.getOrDefault(false) }
+    if (!able) { LaunchedEffect(Unit) { onDone("This device can't show Google's page. Use \"Sign in with a code\" instead") }; return }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

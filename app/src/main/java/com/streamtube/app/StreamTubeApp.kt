@@ -1,5 +1,6 @@
 package com.streamtube.app
 
+import com.streamtube.app.ui.isTelevision
 import android.app.Application
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -38,6 +39,7 @@ class StreamTubeApp : Application(), SingletonImageLoader.Factory, Configuration
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(512L * 1024 * 1024).build() }
-        .crossfade(180)
+        // Many pictures fading at once is what a small TV box is slow at.
+        .crossfade(if (isTelevision()) 90 else 180)
         .build()
 }

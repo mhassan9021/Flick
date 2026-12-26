@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.streamtube.app.data.innertube.QualityBadges
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.player.PlayerState
@@ -276,7 +277,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
         when {
             // Keys with one meaning work whatever is on the screen.
             code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK -> { if (once) quietly { manager.togglePlay() }; used() }
-            code == KeyEvent.KEYCODE_MEDIA_PLAY -> { if (once) quietly { manager.player.play() }; used() }
+            code == KeyEvent.KEYCODE_MEDIA_PLAY -> { if (once) quietly { if (!manager.player.isPlaying && !(manager.player.playWhenReady && manager.player.playbackState == androidx.media3.common.Player.STATE_BUFFERING)) manager.togglePlay() }; used() }
             code == KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (once) quietly { manager.player.pause() }; used() }
             code == KeyEvent.KEYCODE_MEDIA_STOP -> { if (once) onStop(); used() }
             code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_CHANNEL_UP -> { if (once && state.hasNext) manager.next(); used() }
@@ -332,10 +333,13 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 Column(Modifier.weight(1f)) {
                     Text(state.current?.title.orEmpty(), color = Color.White, maxLines = if (lower || quick || shortScreen) 1 else 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // The picture that really plays, not the best one there is.
-                        val shown = state.playingQuality
+                        // The picture that really plays, not the best one there is; until it does, the one that was chosen.
+                        val shown = if (state.playingQuality > 0) state.playingQuality else state.selectedQuality
                         Text(Format.meta(state.current?.channelName, state.queueTitle), Modifier.weight(1f, fill = false), color = Color.White.copy(alpha = 0.84f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (shown > 0) QualityTag(shown, Modifier.padding(start = 12.dp), ink = Color.White, large = true, exact = true)
+                        if (shown > 0) QualityTag(shown, Modifier.padding(start = 12.dp), large = true, exact = true, note = if (state.selectedQuality == 0) "AUTO" else null)
+                        // The device or the connection asks for less than was chosen: both are told.
+                        if (state.selectedQuality > 0 && state.playingQuality > 0 && state.playingQuality != state.selectedQuality)
+                            Text("${QualityBadges.name(state.selectedQuality)?.takeIf { state.selectedQuality >= 2000 } ?: "${state.selectedQuality}p"} chosen", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 TvClock(Modifier.padding(start = 24.dp, top = 5.dp), Color.White.copy(alpha = 0.84f))

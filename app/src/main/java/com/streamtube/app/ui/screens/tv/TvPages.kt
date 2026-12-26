@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +127,11 @@ fun TvSubscriptions(
                     TvPill("Refresh", icon = Icons.Outlined.Refresh, onClick = onRefresh)
                 }
                 if (refreshing) Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth(done.coerceIn(0.02f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
-                LazyRow(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                // Another order starts at its first channel, not wherever the old one had been left.
+                val row = androidx.compose.foundation.lazy.rememberLazyListState()
+                var order by remember { mutableStateOf(s.subOrder) }
+                LaunchedEffect(s.subOrder) { if (order != s.subOrder) { order = s.subOrder; row.scrollToItem(0) } }
+                LazyRow(Modifier.focusRestorer().focusGroup(), row, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                     items(subs.orEmpty().size, key = { subs!![it].channelUrl }) { i -> subs!![i].let { ch -> TvChannel(ch.name, com.streamtube.app.ui.screens.subscriptions.pictureOf(ch)) { actions.openChannel(ch.channelUrl, ch.name) } } }
                 }
                 TvPills(chips + groups, if (group != null) chips.size + groups.indexOf(group) else chip) { if (it < chips.size) onChip(it) else onGroup(groups[it - chips.size]) }

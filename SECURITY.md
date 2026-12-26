@@ -22,7 +22,7 @@ Official APKs are signed with the certificate that has this SHA-256 fingerprint:
 
     apksigner verify --print-certs BBM-Tube-2.0.12.apk
 
-The Android TV app, `BBM-Tube-Android-TV-2.0.12.apk`, carries the same certificate.
+The Android TV app, `BBM-Tube-Android-TV-2.0.13.apk`, carries the same certificate.
 
 The Windows installer has no paid publisher certificate, so Windows SmartScreen may say that the publisher is unknown. Compare the file's hash with `SHA256SUMS.txt` before you choose **More info**, **Run anyway**:
 

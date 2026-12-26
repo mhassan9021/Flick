@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import com.streamtube.app.ui.isTelevision
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -219,7 +220,7 @@ fun PlayerSheet(
     /** Android TV: told when the remote reaches or leaves the dock, and asked to take it into the page. */
     onDock: (Boolean) -> Unit = {}, leaveDock: () -> Unit = {},
     /** Android TV: whether Back leads to the dock from the page above it, which the dock then says. */
-    dockHint: Boolean = false,
+    dockHint: String? = null,
     /** Android TV: Up from the dock, back to the video the remote came from. */
     dockUp: () -> Unit = {},
 ) {
@@ -240,6 +241,8 @@ fun PlayerSheet(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val onLink = rememberLinkHandler(manager) { sheet.panel = null }
 
+    // On a TV the question about the next video takes the remote: nothing lies over it.
+    LaunchedEffect(state.autoplayIn > 0) { if (state.autoplayIn > 0 && c.context.isTelevision()) { sheet.panel = null; showSettings = false } }
     BackHandler(enabled = sheet.progress.targetValue > 0.5f) {
         when {
             sheet.locked -> sheet.lockTouches++
@@ -260,6 +263,8 @@ fun PlayerSheet(
     LaunchedEffect(sheet.fullscreen) {
         val on = sheet.fullscreen
         if (fs == on) return@LaunchedEffect
+        // A TV never turns: waiting for it held the picture over the page for half a second.
+        if (television) { fs = on; return@LaunchedEffect }
         // A window beside another app doesn't turn at all.
         if (window?.isInMultiWindowMode != true) kotlinx.coroutines.withTimeoutOrNull(500) {
             androidx.compose.runtime.snapshotFlow { if (on) portraitVideo || landscape else tablet || !landscape }.first { it }

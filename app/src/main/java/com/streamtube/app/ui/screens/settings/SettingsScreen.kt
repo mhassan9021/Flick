@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.screens.tv.tvGlass
 import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.showChooser
 import androidx.compose.ui.platform.LocalConfiguration
@@ -290,6 +291,7 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         sizeItem(s, e, "Text, pictures and buttons together. Pick a larger one for a sofa further away"),
         PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "If the TV cuts off the menu or the sides, raise this until everything shows", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
         PrefItem.Group("Pages"),
+        PrefItem.Choice("Background", listOf("Bluish white", "Bluish dark", "Same as the app"), when (s.tvBack) { "mist" -> 0; "night" -> 1; else -> 2 }, description = "What every page lies on. The app's own theme is chosen in General", icon = Icons.Outlined.Palette) { e.set(K.tvBack, listOf("mist", "night", "app")[it]) },
         PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
         PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
         PrefItem.Choice("Menu", listOf("Along the top", "At the side"), if (s.tvMenu == "side") 1 else 0, description = "Along the top, the places keep their names and pages have the whole width", icon = Icons.Outlined.GridView) { e.set(K.tvMenu, if (it == 1) "side" else "top") },
@@ -319,7 +321,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Choice(
             context.getString(R.string.settings_theme), themes.map { context.getString(it.second) },
             idx(themes, s.theme), icon = Icons.Outlined.DarkMode,
-        ) { e.set(K.theme, themes[it].first) },
+        ) { e.set(K.theme, themes[it].first); if (context.isTelevision()) e.set(K.tvBack, "app") },
         PrefItem.Toggle(
             context.getString(R.string.settings_amoled), context.getString(R.string.settings_amoled_on), context.getString(R.string.settings_amoled_off),
             s.amoled, enabled = s.theme != "light", icon = Icons.Outlined.Contrast,
@@ -425,6 +427,8 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Hide description", "The description box is hidden", "The description box is shown", s.hideDescription) { e.set(K.hideDescription, it) },
         PrefItem.Toggle("Hide chapters", "Chapters are hidden from the page and the seek bar", "Chapters are shown", s.hideChapters) { e.set(K.hideChapters, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_filters)),
+        // A remote that only passes by would open the keyboard of a field on the page: on a TV it has a dialog.
+        *(if (e.context.isTelevision()) arrayOf<PrefItem>(PrefItem.Input("Add a blocked keyword", "", "Hides videos with this word in the title or channel", "A word, or /a pattern/") { addKeyword(it, s, e) }) else emptyArray()),
         PrefItem.Custom("Blocked keywords", s.blockedKeywords.joinToString(" ")) { BlockedKeywords(s, e) },
         PrefItem.Toggle("Blocked keywords hide comments too", "Comments with a blocked word are left out", "Blocked words only hide videos", s.filterComments) { e.set(K.filterComments, it) },
         PrefItem.Custom("Blocked channels", "unblock") { BlockedChannels(e) },
@@ -529,11 +533,11 @@ private fun gestureItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 }
 
 private fun captionItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Custom("Preview", "") { CaptionPreview(s) },
     PrefItem.Toggle("Captions on by default", "Captions turn on when a video has them", "Turn captions on from the player", s.captionsByDefault) { e.set(K.captionsByDefault, it) },
     PrefItem.Choice("Preferred language", LANGUAGES.map { if (it.first.isEmpty()) "Same as the app" else it.second }, idx(LANGUAGES, s.captionLanguage), description = "Used when captions turn on automatically. Auto-generated captions are used if no others exist.") { e.set(K.captionLanguage, LANGUAGES[it].first) },
     floatChoice("Caption size", CAPTION_SIZES, s.captionScale, { if (it == 1f) "100% (default)" else "${(it * 100).toInt()}%" }) { e.set(K.captionScale, it) },
     PrefItem.Toggle("Caption background", "Captions sit on a dark box", "Captions have an outline and no box", s.captionBackground) { e.set(K.captionBackground, it) },
-    PrefItem.Custom("Preview", "") { CaptionPreview(s) },
 )
 
 private fun shortsItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
@@ -1002,21 +1006,24 @@ private fun CaptionPreview(s: AppSettings) {
     }
 }
 
+/** False for a pattern that isn't one. */
+private fun addKeyword(text: String, s: AppSettings, e: SettingsEnv): Boolean {
+    val k = text.trim()
+    if (KeywordFilter.isPattern(k) && KeywordFilter.compile(k) == null) { e.actions.toast("That pattern isn't valid"); return false }
+    if (k.isNotEmpty()) e.set(K.blockedKeywords, s.blockedKeywords + k)
+    return true
+}
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BlockedKeywords(s: AppSettings, e: SettingsEnv) {
     var text by rememberSaveable { mutableStateOf("") }
-    fun add() {
-        val k = text.trim()
-        if (KeywordFilter.isPattern(k) && KeywordFilter.compile(k) == null) { e.actions.toast("That pattern isn't valid"); return }
-        if (k.isNotEmpty()) e.set(K.blockedKeywords, s.blockedKeywords + k)
-        text = ""
-    }
+    fun add() { if (addKeyword(text, s, e)) text = "" }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text("Blocked keywords", style = MaterialTheme.typography.bodyLarge)
         Text("Videos whose title or channel contains one of these are hidden. Patterns go between slashes: /part \\d+/ hides every \"Part 1\", \"Part 2\" and so on.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
+        if (!com.streamtube.app.ui.LocalTelevision.current) OutlinedTextField(
             text, { text = it }, singleLine = true, placeholder = { Text("Add a keyword") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
             trailingIcon = { TextButton(onClick = { add() }, enabled = text.isNotBlank()) { Text("Add") } },
@@ -1165,11 +1172,11 @@ fun SettingsScreen(category: String?) {
         if (com.streamtube.app.ui.LocalTelevision.current) {
             var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first { it.key != "about" }.key) }
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight()) {
+                Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight().padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 16.dp).tvGlass(RoundedCornerShape(26.dp))) {
                     com.streamtube.app.ui.screens.tv.TvHeader(stringResource(R.string.settings_title))
                     com.streamtube.app.ui.screens.tv.TvMenu(categories.map { Triple(it.key, it.title, com.streamtube.app.ui.components.Woven.settings(it.key)) }, open) { open = it }
                 }
-                AnimatedContent(open, Modifier.weight(1f).fillMaxHeight().focusGroup(), label = "settingsPage", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }) { key ->
+                AnimatedContent(open, Modifier.weight(1f).fillMaxHeight().focusGroup(), label = "settingsPage", transitionSpec = { (fadeIn(tween(190, delayMillis = 40)) + androidx.compose.animation.slideInVertically(tween(260, delayMillis = 40, easing = com.streamtube.app.ui.screens.tv.TvEase)) { it / 40 }) togetherWith fadeOut(tween(60)) }) { key ->
                     val cat = categories.first { it.key == key }
                     Column(Modifier.fillMaxSize()) {
                         com.streamtube.app.ui.screens.tv.TvHeader(cat.title, cat.summary)

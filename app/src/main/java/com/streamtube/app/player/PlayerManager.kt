@@ -155,6 +155,7 @@ sealed interface PlayerEvent {
  */
 private const val AUTOPLAY_SECONDS = 5
 private const val MAX_RECOVERIES = 5
+private const val MAX_RESCUES = 4
 
 /** How YouTube, NewPipe and yt-dlp all put it. */
 /** In the message shown when YouTube doubts this network. */
@@ -224,6 +225,13 @@ class PlayerManager(
     private val television = context.isTelevision()
 
     private val smooth = SmoothPlayback()
+    private val still = StillWatch()
+    private var lookedAt = 0L
+    /** How often a picture that stood still, or a decoder that gave up, was helped on for this video. */
+    private var rescues = 0
+    private var rescuedAt = 0L
+    /** The error came while there was no connection at all: it goes on once there is one. */
+    private var lineLost = false
     private var wasReady = false
     private var lastSeek = 0L
     /** The video whose quality was picked by hand: that stays as it is. */
@@ -264,7 +272,7 @@ class PlayerManager(
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastSeek > 5_000 && smooth.dropped(droppedFrames, elapsedMs, videoRate.value, now)) stepDown("this device")
+                if (now - lastSeek > 5_000 && smooth.dropped(droppedFrames, elapsedMs, videoRate.value, now)) stepDown("this device", force = smooth.slideshow)
             }
         })
         player.addListener(object : Player.Listener {
@@ -375,7 +383,8 @@ class PlayerManager(
                 }
             }
         })
-        if (television) TvPower(context) { savePosition(); player.pause() }.watch()
+        if (television) TvPower(context) { savePosition(); leave() }.watch()
+        watchLine()
         applyTrackPreferences()
         applySound()
     }
@@ -384,6 +393,16 @@ class PlayerManager(
     /** Set while a video that is still loading must not start: the app was left, or Shorts are on screen. */
     private var heldAway = false
     private var heldByShorts = false
+
+    /** The TV's screen went off, or its app was left: nothing plays, and nothing that is still on its way starts. */
+    fun leave() {
+        heldAway = true
+        cancelAutoplay()
+        player.pause()
+    }
+
+    /** Somebody is there again. */
+    fun arrive() { heldAway = false }
 
     /** Shorts take over: the video stops, and one that is still loading waits. */
     fun holdForShorts(on: Boolean) {
@@ -560,6 +579,9 @@ class PlayerManager(
             )
         }
         stepped = 0
+        rescues = 0
+        lineLost = false
+        still.reset()
         smooth.reset()
         applyCallMode()
         player.stop()
@@ -727,11 +749,63 @@ class PlayerManager(
         }
     }
 
+    /** A video that plays without moving is opened again where it was; should that not help, in the next lower quality. */
+    private fun watchPicture() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lookedAt < 1_000) return
+        // Something else kept the app from looking: what happened meanwhile says nothing.
+        if (now - lookedAt > 4_000) still.reset()
+        lookedAt = now
+        // A slide show of a few pictures a minute is meant to stand still.
+        val seen = player.surfaceSize.width > 0 && player.videoFormat?.let { it.frameRate <= 0f || it.frameRate >= 5f } == true && C.TRACK_TYPE_VIDEO !in trackSelector.parameters.disabledTrackTypes
+        val frames = if (seen) player.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: -1 else -1
+        if (still.look(now, player.currentPosition, frames) == null || !mayRescue()) return
+        if (rescues > 1) stepDown("this device", force = true)
+        player.stop(); player.prepare()
+    }
+
+    /** The decoder gave up: the same size would only fail again, so the next lower one plays, whatever was chosen. */
+    private fun decoderFailed(error: PlaybackException): Boolean {
+        if (error.errorCode !in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED || !mayRescue()) return false
+        val lower = error.errorCode != PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED && stepDown("this device", force = true)
+        // With nothing lower to go to, one more try is all that makes sense.
+        if (!lower && rescues > 2) return false
+        player.prepare()
+        return true
+    }
+
+    /** Counts another try; false once a video had its share. A stream that ran well for ten minutes starts over. */
+    private fun mayRescue(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - rescuedAt > 10 * 60_000) rescues = 0
+        if (rescues >= MAX_RESCUES) return false
+        rescuedAt = now
+        rescues++
+        return true
+    }
+
+    private fun offline(): Boolean = runCatching { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork == null }.getOrDefault(false)
+
+    /** The connection is back: what stopped for want of it goes on by itself. */
+    private fun watchLine() {
+        runCatching {
+            context.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    scope.launch {
+                        if (!lineLost) return@launch
+                        kotlinx.coroutines.delay(1_500)
+                        if (lineLost && _state.value.error != null && !heldAway && !heldByShorts) { lineLost = false; recoveries = 0; retry() }
+                    }
+                }
+            })
+        }
+    }
+
     /** Fetches new addresses for the video that plays and goes on where it was. */
     private fun recover(why: Exception, engineFirst: Boolean = false, atStart: Boolean = false) {
         val d = _state.value.details ?: return
         if (recovery?.isActive == true) return
-        if (recoveries >= MAX_RECOVERIES) { _state.update { it.copy(error = friendlyError(why), loading = false) }; return }
+        if (recoveries >= MAX_RECOVERIES) { lineLost = offline(); _state.update { it.copy(error = friendlyError(why), loading = false) }; return }
         recoveries++
         val pos = if (atStart) 0L else player.currentPosition
         val id = loadId
@@ -751,13 +825,14 @@ class PlayerManager(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (loadId == id) _state.update { it.copy(error = friendlyError(e), loading = false) }
+                if (loadId == id) { lineLost = offline(); _state.update { it.copy(error = friendlyError(e), loading = false) } }
             }
         }
     }
 
     private fun handleError(error: PlaybackException) {
         val d = _state.value.details
+        if (decoderFailed(error)) return
         // Paused for longer than YouTube keeps the stream: carry on from now.
         val edgeTime = android.os.SystemClock.elapsedRealtime()
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
@@ -791,6 +866,7 @@ class PlayerManager(
             recover(java.io.IOException(error.localizedMessage), engineFirst = useEngine, atStart = d.isLive && (atEdge || switchToHls || useEngine))
             return
         }
+        lineLost = offline()
         _state.update { it.copy(error = publicPlaybackMessage(error.localizedMessage ?: "Playback failed (${error.errorCodeName})"), loading = false) }
     }
 
@@ -815,8 +891,14 @@ class PlayerManager(
     // ------------------------------------------------------------- transport
 
     fun togglePlay() {
+        if (_state.value.error != null) {
+            // Play after a failure is another try; a saved file needs nothing from YouTube.
+            if (!_state.value.offline) { retry(); return }
+            _state.update { it.copy(error = null) }
+        }
         if (player.playbackState == Player.STATE_ENDED) { seekTo(0); player.play(); return }
-        if (player.isPlaying) player.pause() else {
+        // While it waits for data the button says Pause, and pauses.
+        if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) player.pause() else {
             if (player.playbackState == Player.STATE_IDLE && _state.value.details != null && recovery?.isActive != true) player.prepare()
             player.play()
         }
@@ -1066,16 +1148,18 @@ class PlayerManager(
     }
 
     /** Takes the next lower quality for this video, and says so. */
-    private fun stepDown(why: String) {
+    private fun stepDown(why: String, force: Boolean = false): Boolean {
         val s = _state.value
-        if (!settings.current.smooth || s.offline || s.audioOnly || s.speed > 1f) return
-        if (!SmoothPlayback.may(s.selectedQuality, stepped, byHand = s.current?.id == pickedFor)) return
-        val now = player.videoFormat?.let { DashManifest.quality(it.width, it.height) }?.takeIf { it > 0 } ?: return
+        if (s.offline || s.audioOnly) return false
+        // [force]: it doesn't play at all as it is, so there is nothing of a choice to keep.
+        if (!force && (!settings.current.smooth || s.speed > 1f || !SmoothPlayback.may(s.selectedQuality, stepped, byHand = s.current?.id == pickedFor))) return false
+        val now = player.videoFormat?.let { DashManifest.quality(it.width, it.height) }?.takeIf { it > 0 } ?: return false
         val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { DashManifest.quality(it.width, it.height) } } }
-        val next = SmoothPlayback.lower(heights, now) ?: return
+        val next = SmoothPlayback.lower(heights, now) ?: return false
         stepped = next
         applyQuality(next, remember = false)
         _events.tryEmit(PlayerEvent.Message("Playing in ${next}p, so that $why keeps up"))
+        return true
     }
 
     /** A quality chosen in the player's menu. */
@@ -1195,7 +1279,8 @@ class PlayerManager(
             while (isActive) {
                 updateProgress()
                 val st = _state.value
-                if (player.isPlaying) {
+                if (!player.isPlaying) still.reset() else {
+                    watchPicture()
                     checkSegments(player.currentPosition)
                     prefetchNext()
                     reporter?.progress(seconds(player.currentPosition), playing = true)

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.streamtube.app.ui.components.freshOk
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 
@@ -110,6 +111,7 @@ internal fun TvKeyboard(
     /** The accents over the letters, and the key they came from. */
     var accents by remember { mutableStateOf<String?>(null) }
     var from by remember { mutableIntStateOf(0) }
+    val ok = remember { com.streamtube.app.ui.components.OkGuard() }
     val firsts = remember { List(5) { FocusRequester() } }
     val lasts = remember { List(5) { FocusRequester() } }
     val letters = remember { List(4 * COLUMNS) { FocusRequester() } }
@@ -132,7 +134,7 @@ internal fun TvKeyboard(
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
                 .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, StreamTubeTheme.extra.glow.last()), RoundedCornerShape(20.dp))
-                .padding(8.dp).focusRequester(board).focusRestorer(start).focusGroup(),
+                .padding(8.dp).freshOk(ok).focusRequester(board).focusRestorer(start).focusGroup(),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             // The keys stay where they are and only their signs change, so the remote is never without one.
@@ -152,7 +154,7 @@ internal fun TvKeyboard(
                         else -> {
                             val ch = rows[r][if (r == 3) k - 1 else k]
                             val more = if (signs) null else accentsOf(ch)
-                            TvKey(cased(ch), null, place, tall, Kind.Letter, onHold = if (more == null) null else ({ from = r * COLUMNS + k; accents = more })) { write(cased(ch)) }
+                            TvKey(cased(ch), null, place, tall, Kind.Letter, onHold = if (more == null) null else ({ ok.held = true; from = r * COLUMNS + k; accents = more })) { write(cased(ch)) }
                         }
                     }
                 }

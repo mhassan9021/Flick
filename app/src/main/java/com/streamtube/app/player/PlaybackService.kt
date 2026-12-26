@@ -44,7 +44,7 @@ class PlaybackService : MediaSessionService() {
                 override fun onReceive(context: android.content.Context, intent: Intent) {
                     if (intent.action != Intent.ACTION_SCREEN_OFF) return
                     manager.keepInBackground = false
-                    manager.player.pause()
+                    manager.leave()
                     (application as StreamTubeApp).container.floating.hide()
                 }
             }
