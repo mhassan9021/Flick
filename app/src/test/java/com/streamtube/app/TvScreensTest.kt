@@ -302,6 +302,18 @@ class TvScreensTest {
         assertTrue("and keeps the remote: ${remoteOn()}", focused("Delete"))
     }
 
+    /** Enter of a real keyboard searches right after a letter; once the remote has moved it is OK for the key it is on. */
+    @Test fun enterActsOnWhatTheRemoteIsOn() {
+        show("streamtube://open/search")
+        press(KeyEvent.KEYCODE_H); assertTrue("typed on a real keyboard", written("h"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue("${remoteOn()}", focused("h"))
+        press(KeyEvent.KEYCODE_ENTER)
+        assertTrue("Enter writes the letter in focus", written("hh"))
+        press(KeyEvent.KEYCODE_ENTER); assertTrue("and again", written("hhh"))
+        press(KeyEvent.KEYCODE_I); press(KeyEvent.KEYCODE_ENTER); settle(1_000)
+        assertTrue("after a letter, Enter searches", compose.onAllNodes(androidx.compose.ui.test.hasText("Results for hhhi", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
     /** Right of the keys are the suggestions; left leads back to the very key the remote came from. */
     @Test fun suggestionsBesideTheKeys() {
         runBlocking { for (q in listOf("lofi beats", "live football", "london at night")) c.db.misc().addSearch(com.streamtube.app.data.db.SearchQuery(q)) }
@@ -339,7 +351,7 @@ class TvScreensTest {
         var asked = 0; val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
         val pager = com.streamtube.app.ui.Pager<com.streamtube.app.data.model.ContentItem>(scope,
             { com.streamtube.app.data.model.PagedResult(some(9, 1), org.schabi.newpipe.extractor.Page("https://example.com/2")) },
-            { asked++; if (asked == 1) throw java.io.IOException("no network"); answer.await(); com.streamtube.app.data.model.PagedResult(some(12, 10), null) }, { it.key })
+            { asked++; if (asked <= 3) throw java.io.IOException("no network"); answer.await(); com.streamtube.app.data.model.PagedResult(some(12, 10), null) }, { it.key })
         val vm = com.streamtube.app.ui.screens.search.SearchViewModel(c)
         fun hidden(name: String) = vm.javaClass.getDeclaredField(name).apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST") val results = hidden("_results").get(vm) as MutableStateFlow<com.streamtube.app.ui.ListState<com.streamtube.app.data.model.ContentItem>>
@@ -354,15 +366,16 @@ class TvScreensTest {
                 com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) { androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) { com.streamtube.app.ui.screens.tv.TvSearchScreen(vm, "result") } }
             }
         }
-        pager.load(); settle(1_500)
+        // A page that fails is asked for twice more, after a moment each, before the page says so.
+        pager.load(); settle(3_000)
         val card = { compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstNotNullOfOrNull { n -> Regex("Result (\\d+)").find(n.config.toString())?.groupValues?.get(1)?.toInt() } }
         try {
             assertEquals("the first result has the remote: ${remoteOn()}", 1, card())
-            assertEquals("more was asked for by itself", 1, asked)
+            assertEquals("more was asked for by itself, and again after each failure", 3, asked)
             repeat(6) { if (!focused("Try again")) press(KeyEvent.KEYCODE_DPAD_DOWN) }
             shot("results_failed")
             assertTrue("a failure can be reached: ${remoteOn()}", focused("Try again"))
-            press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(2, asked)
+            press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(4, asked)
             assertTrue("it keeps the remote while it loads: ${remoteOn()}", focused("Loading more"))
             answer.complete(Unit); settle(1_000)
             assertEquals("then the first new one has it: ${remoteOn()}", 10, card())
@@ -424,6 +437,12 @@ class TvScreensTest {
         finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0) } }
     }
 
+    /** A key for the panel, which is a window of its own. */
+    private fun inPanel(code: Int) {
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) compose.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().dispatchKeyEvent(NativeKeyEvent(a, code)) }
+        settle(500)
+    }
+
     private fun withDownloads(name: String) {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show()
@@ -448,9 +467,11 @@ class TvScreensTest {
         fun has(text: String) = compose.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
         assertTrue("pause", has("Pause: Despacito")); assertTrue("cancel", has("Cancel"))
         // The app's own update is the last row: with a large interface it is further down, and down leads to it.
-        repeat(4) { if (!focused("BBM-Tube 2.0.12")) press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(4) { if (!focused("BBM-Tube 2.0.12")) inPanel(KeyEvent.KEYCODE_DPAD_DOWN) }
         assertTrue("the app's update: ${remoteOn()}", focused("BBM-Tube 2.0.12"))
         shotAll("${name}_panel_update")
+        repeat(4) { if (!focused("Pause: Despacito")) inPanel(KeyEvent.KEYCODE_DPAD_UP) }
+        inPanel(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue("right of a download is Cancel: ${remoteOn()}", focused("Cancel"))
         assertTrue("the remote is in the panel: ${remoteOn()}", remoteOn().isNotEmpty())
         // Cancelling asks once more, in the same place.
         val cancel = { compose.onAllNodes(hasContentDescription("Cancel"))[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
