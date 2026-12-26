@@ -15,6 +15,20 @@ class AppUpdaterTest {
     private fun release(tag: String, vararg assets: String, extra: String = "") = """{"tag_name":"$tag","body":"## New\n- **Faster**"$extra,"assets":[${assets.joinToString(",")}]}"""
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
+    @Test fun unifiedReleaseUpgradesPhoneAndBothTvVersionsDirectly() {
+        val phone = "BBM-Tube-2.0.15.apk"
+        val tv = "BBM-Tube-Android-TV-2.0.15.apk"
+        val next = release("v2.0.15", asset(tv), asset(phone))
+        val previous = release("v2.0.13", asset("BBM-Tube-Android-TV-2.0.13.apk"))
+        assertEquals(phone, pick(previous, next, current = "2.0.12")?.apkName)
+        for (current in listOf("2.0.12", "2.0.13")) {
+            for (feed in listOf("[$previous,$next]", "[$next]")) {
+                assertEquals(tv, AppUpdater.pick(feed, "me/tube", current, listOf("arm64-v8a"), true)?.apkName)
+            }
+        }
+        assertNull(pick(next, current = "2.0.15"))
+    }
+
     @Test fun stableUpgradeTo211() {
         val phone = "BBM-Tube-2.0.11.apk"
         val tv = "BBM-Tube-Android-TV-2.0.11.apk"
