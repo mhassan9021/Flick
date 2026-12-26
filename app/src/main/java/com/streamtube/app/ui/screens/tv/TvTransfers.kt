@@ -269,13 +269,16 @@ private fun TransferList(t: TvTransfers, modifier: Modifier, onDismiss: () -> Un
     // What was here when the panel opened may all have been cancelled.
     LaunchedEffect(t.any) { if (!t.any) { delay(250); onDismiss() } }
     Column(modifier.panel(RoundedCornerShape(28.dp)).remoteLands().padding(vertical = 20.dp)) {
-        val going = t.downloads.count { it.status in DownloadEntity.ACTIVE && it.status != DownloadEntity.PAUSED } + if (t.update is UpdateState.Downloading) 1 else 0
+        // Read here, not in the list: a row that comes while the list is being measured is then never missed.
+        val rows = t.downloads
+        val update = t.update
+        val going = rows.count { it.status in DownloadEntity.ACTIVE && it.status != DownloadEntity.PAUSED } + if (update is UpdateState.Downloading) 1 else 0
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Downloads", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
             if (going > 0) Text("$going under way", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         LazyColumn(Modifier.weight(1f, fill = false).focusGroup(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(t.downloads, key = { it.id }) { d ->
+            items(rows, key = { it.id }) { d ->
                 DownloadRow(d, pace[d.id], pause = { c.scope.launch { if (d.status == DownloadEntity.PAUSED) c.downloads.resume(d) else c.downloads.pause(d) } },
                     retry = { c.scope.launch { c.downloads.retry(d) } },
                     play = {
@@ -284,7 +287,7 @@ private fun TransferList(t: TvTransfers, modifier: Modifier, onDismiss: () -> Un
                     },
                     remove = { c.scope.launch { c.downloads.delete(d) } })
             }
-            if (t.update !is UpdateState.Idle) item(key = "app") { UpdateRow(c, t.update, onDismiss) }
+            if (update !is UpdateState.Idle) item(key = "app") { UpdateRow(c, update, onDismiss) }
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TvPill("View all") { onDismiss(); actions.openDownloads() }

@@ -114,6 +114,8 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
         else if (found.isNotEmpty() && landed != now) { landed = now; delay(80); runCatching { results.requestFocus() } }
     }
 
+    // Enter searches right after a letter was typed. Once the remote has moved, it is OK for what the remote is on.
+    var typed by remember { mutableStateOf(false) }
     Row(
         // A keyboard, or a phone used as the remote, can simply type.
         Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -121,9 +123,15 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             if (k.action != KeyEvent.ACTION_DOWN || system) return@onPreviewKeyEvent false
             when {
                 k.keyCode == KeyEvent.KEYCODE_DEL -> { edit(Typing::erase); true }
-                k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && k.device?.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { go(line.text); true }
-                k.unicodeChar in 32..Character.MAX_CODE_POINT && k.keyCode != KeyEvent.KEYCODE_ENTER -> { edit { it.put(String(Character.toChars(k.unicodeChar))) }; true }
-                else -> false
+                k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && typed && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { typed = false; go(line.text); true }
+                k.unicodeChar in 32..Character.MAX_CODE_POINT && k.keyCode != KeyEvent.KEYCODE_ENTER && k.keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    // From the results it goes back to the keyboard, which then has the remote.
+                    if (!typing) edits++
+                    typed = true
+                    edit { it.put(String(Character.toChars(k.unicodeChar))) }; true
+                }
+                KeyEvent.isModifierKey(k.keyCode) -> false
+                else -> { typed = false; false }
             }
         },
     ) {
