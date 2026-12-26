@@ -175,9 +175,15 @@ private fun brief(downloads: List<DownloadEntity>, update: UpdateState): Brief {
     val coming = update as? UpdateState.Downloading
     val count = busy.size + if (coming != null) 1 else 0
     if (count > 0) {
-        val done = (busy.sumOf { it.progress.coerceIn(0f, 1f).toDouble() } + (coming?.progress ?: 0f)).toFloat() / count
+        // Percentages of unrelated files are not additive. Show a count while several run.
+        val running = busy.filter { it.status == DownloadEntity.RUNNING }
+        val app = coming?.takeUnless { it.waiting }
+        val active = running.size + if (app == null) 0 else 1
+        val done = (app?.progress ?: running.singleOrNull()?.progress)?.takeIf { active == 1 && it > 0f && it.isFinite() }
         val text = when {
-            busy.any { it.status == DownloadEntity.RUNNING } || (coming != null && !coming.waiting) -> percent(done)
+            active > 1 -> "Active"
+            done != null -> percent(done)
+            active == 1 -> "Starting"
             busy.any { it.status == DownloadEntity.MERGING } -> "Saving"
             busy.isEmpty() -> "Waiting"
             else -> "Queued"
@@ -185,7 +191,7 @@ private fun brief(downloads: List<DownloadEntity>, update: UpdateState): Brief {
         return Brief(text, done, if (count > 1) null else if (coming != null) Icons.Rounded.SystemUpdateAlt else Icons.Rounded.Download, count)
     }
     if (downloads.any { it.status == DownloadEntity.FAILED }) return Brief("Failed", null, Icons.Rounded.PriorityHigh, 1)
-    downloads.filter { it.status == DownloadEntity.PAUSED }.let { l -> if (l.isNotEmpty()) return Brief("Paused", l.map { it.progress }.average().toFloat(), Icons.Rounded.Pause, l.size) }
+    downloads.filter { it.status == DownloadEntity.PAUSED }.let { l -> if (l.isNotEmpty()) return Brief("Paused", l.singleOrNull()?.progress, Icons.Rounded.Pause, l.size) }
     if (downloads.isNotEmpty()) return Brief("Saved", 1f, Icons.Rounded.Check, downloads.size)
     return when (update) {
         is UpdateState.Ready -> Brief("Install", 1f, Icons.Rounded.Check, 1)
@@ -311,7 +317,7 @@ private fun DownloadRow(d: DownloadEntity, pace: Pace?, pause: () -> Unit, retry
         else -> Icons.Rounded.Pause to "Pause"
     }
     val detail = when (d.status) {
-        DownloadEntity.RUNNING -> Format.meta(percent(d.progress), pace?.bytesPerSec?.takeIf { it > 0 }?.let { Format.bytes(it) + "/s" }, d.qualityLabel)
+        DownloadEntity.RUNNING -> Format.meta(if (d.progress > 0f) percent(d.progress) else "Downloading", pace?.bytesPerSec?.takeIf { it > 0 }?.let { Format.bytes(it) + "/s" }, d.qualityLabel)
         DownloadEntity.PAUSED -> Format.meta("Paused at ${percent(d.progress)}", d.qualityLabel)
         DownloadEntity.MERGING -> "Putting the file together"
         DownloadEntity.DONE -> Format.meta("Saved", d.totalBytes.takeIf { it > 0 }?.let(Format::bytes), d.qualityLabel)
@@ -320,6 +326,8 @@ private fun DownloadRow(d: DownloadEntity, pace: Pace?, pause: () -> Unit, retry
     }
     TransferRow(
         d.title, detail, d.progress.takeIf { d.status in DownloadEntity.ACTIVE }, sign, act,
+        busy = d.status == DownloadEntity.MERGING || (d.status == DownloadEntity.RUNNING && d.progress <= 0f),
+        quiet = d.status == DownloadEntity.PAUSED,
         onClick = { when (d.status) { DownloadEntity.DONE -> play(); DownloadEntity.FAILED -> retry(); DownloadEntity.MERGING -> Unit; else -> pause() } },
         // A finished file is removed on the Downloads page, where that is asked twice.
         second = if (d.status == DownloadEntity.DONE) null else ({ SecondAct(if (d.status == DownloadEntity.FAILED) Icons.Rounded.DeleteOutline else Icons.Rounded.Close, if (d.status == DownloadEntity.FAILED) "Remove" else "Cancel", d.status != DownloadEntity.FAILED, remove) }),
@@ -395,7 +403,7 @@ private fun UpdateRow(
     val size = release.apkSize.takeIf { it > 0 }
     val detail = when (state) {
         is UpdateState.Downloading -> if (state.waiting) Format.meta("Waiting for the connection", percent(state.progress).takeIf { state.progress > 0f })
-            else Format.meta(percent(state.progress), size?.let { "${Format.bytes((it * state.progress).toLong())} of ${Format.bytes(it)}" })
+            else if (state.progress <= 0f) "Starting download" else Format.meta(percent(state.progress), size?.let { "${Format.bytes((it * state.progress).toLong())} of ${Format.bytes(it)}" })
         is UpdateState.Available if stopped != null -> "Paused at ${percent(stopped)}"
         is UpdateState.Ready -> "Ready to install"
         is UpdateState.Installing -> "Being installed"
@@ -414,36 +422,33 @@ private fun UpdateRow(
         },
         second = second ?: { SecondAct(Icons.Rounded.Info, "What's new", false) { onDismiss(); c.updater.showDialog(true) } },
         main = main, line = line,
+        busy = state is UpdateState.Installing || (state is UpdateState.Downloading && !state.waiting && state.progress <= 0f),
+        quiet = stopped != null && state is UpdateState.Available || (state is UpdateState.Downloading && state.waiting),
     ) { Box(Modifier.width(if (floating) 52.dp else 92.dp).height(52.dp), contentAlignment = Alignment.Center) { WovenIcon(R.drawable.ic_logo_badge, 48.dp) } }
 }
 
 /** One transfer: its picture, its name, how far it is and what OK does; to its right, the other thing one may want. */
 @Composable
-private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, picture: @Composable () -> Unit) {
+private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, busy: Boolean = false, quiet: Boolean = false, picture: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    val glow = StreamTubeTheme.extra.glow
     val ink = if (focused) scheme.background else scheme.onSurface
     val shape = RoundedCornerShape(20.dp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.weight(1f).then(main).onFocusChanged { focused = it.isFocused }.height(80.dp).clip(shape).drawBehind { drawRect(if (focused) scheme.onSurface else scheme.onSurface.copy(alpha = 0.07f)) }
                 .pressable(onClick = onClick, corner = 20.dp, highlight = false, ring = false)
-                .semantics { contentDescription = "$act: $title, $detail"; if (progress != null) progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }.padding(horizontal = 14.dp),
+                .semantics { contentDescription = "$act: $title, $detail"; if (busy) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate else if (progress != null && progress.isFinite()) progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             picture()
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(detail, color = ink.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (progress != null) {
-                    val at = animateFloatAsState(progress.coerceIn(0f, 1f), spring(dampingRatio = 1f, stiffness = 120f), label = "transfer")
-                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(line).drawBehind {
-                        val round = CornerRadius(size.height / 2)
-                        drawRoundRect(ink.copy(alpha = 0.18f), cornerRadius = round)
-                        if (at.value > 0f) drawRoundRect(Brush.horizontalGradient(glow, 0f, size.width * at.value), size = Size(maxOf(size.width * at.value, size.height), size.height), cornerRadius = round)
-                    })
-                }
+                if (progress != null || busy) com.streamtube.app.ui.components.DownloadTrack(
+                    if (busy) null else progress, Modifier.padding(top = 7.dp).fillMaxWidth().height(line.coerceAtMost(5.dp)),
+                    ink = ink, quiet = quiet || focused, describe = false,
+                )
             }
             if (sign != null) Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(sign, null, Modifier.size(24.dp), tint = ink)
