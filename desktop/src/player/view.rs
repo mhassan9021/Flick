@@ -3075,10 +3075,21 @@ impl PlayerView {
                 let quals: Vec<(u32, f64)> = pl.available_qualities().into_iter().map(|q| (q, pl.quality_fps(q))).collect();
                 let playing = pl.current_height();
                 let playing_fps = pl.current_fps();
-                panel = panel.child(header("Quality", Menu::Main, cx));
+                let missed = pl.quality_missed();
+                panel = panel.child(header("Quality", Menu::Main, cx)).when_some(missed, |d, (asked, now)| {
+                    d.child(
+                        div()
+                            .px_4()
+                            .pt_2()
+                            .pb_1()
+                            .text_xs()
+                            .text_color(hsla(0., 0., 1., 0.72))
+                            .child(tf!("{0}p isn't available for this video. Playing in {1}p", asked, now)),
+                    )
+                });
                 for (q, fps) in quals {
                     panel = panel.child(
-                        row(SharedString::from(format!("q-{q}")), None, quality_label(q, fps), None, q == cur)
+                        row(SharedString::from(format!("q-{q}")), None, quality_label(q, fps), None, q == missed.map_or(cur, |(_, now)| now))
                             .on_click(cx.listener(move |t, _, _, cx| {
                                 t.menu = None;
                                 // set_quality keeps it as the default only when "Remember last quality" is on

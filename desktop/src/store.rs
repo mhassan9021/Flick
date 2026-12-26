@@ -259,6 +259,8 @@ pub struct Settings {
     pub search_history_enabled: bool,
     /// look for a new version on GitHub at startup
     pub check_updates: bool,
+    /// a new version downloads by itself; installing it still takes a click
+    pub fetch_updates: bool,
     // Subscriptions
     pub subscription_filter: SubscriptionFilter,
     pub subscription_order: SubscriptionOrder,
@@ -374,6 +376,9 @@ pub struct Settings {
     pub notify_quiet_to: u32,
     /// minutes between looks for new videos
     pub notify_every: u32,
+    /// the old pace of 30 minutes was changed to the fast one, see [`hurry_alerts_once`]
+    #[serde(default)]
+    pub notify_hurried: bool,
     /// no pop-ups while a video fills the screen
     pub notify_fullscreen_hold: bool,
 }
@@ -503,6 +508,7 @@ impl Default for Settings {
             history_enabled: true,
             search_history_enabled: true,
             check_updates: true,
+            fetch_updates: true,
             feed_source: "full".into(),
             feed_include_shorts: false,
             feed_include_live: true,
@@ -529,7 +535,8 @@ impl Default for Settings {
             notify_quiet: false,
             notify_quiet_from: 22,
             notify_quiet_to: 8,
-            notify_every: 30,
+            notify_every: 2,
+            notify_hurried: true,
             notify_fullscreen_hold: true,
             download_dir: dirs::download_dir()
                 .map(|d| d.join("BBM-Tube").to_string_lossy().into_owned())
@@ -586,6 +593,7 @@ fn settings_lock() -> &'static RwLock<Arc<Settings>> {
         let mut s = load_settings();
         normalize_settings(&mut s);
         float_pip_once(&mut s);
+        hurry_alerts_once(&mut s);
         RwLock::new(Arc::new(s))
     })
 }
@@ -597,6 +605,37 @@ fn float_pip_once(s: &mut Settings) {
         s.pip_always_on_top = true;
         s.auto_pip = true;
     }
+}
+
+/// Up to 2.0.11 new videos were looked for every 30 minutes unless chosen otherwise. That default is
+/// changed once; any other pace was picked by someone and stays, and so does what is picked later.
+fn hurry_alerts_once(s: &mut Settings) {
+    if !std::mem::replace(&mut s.notify_hurried, true) && s.notify_every == 30 {
+        s.notify_every = Settings::default().notify_every;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_old_pace_of_alerts_is_changed_once() {
+    let load = |v| {
+        let mut s = settings_from_value(v);
+        normalize_settings(&mut s);
+        hurry_alerts_once(&mut s);
+        s
+    };
+    let mut s = load(serde_json::json!({ "notify_every": 30 }));
+    assert_eq!(s.notify_every, 2);
+    // picked again afterwards, it stays
+    s.notify_every = 30;
+    assert_eq!(load(serde_json::to_value(&s).unwrap()).notify_every, 30);
+    for picked in [15, 60, 180] {
+        assert_eq!(load(serde_json::json!({ "notify_every": picked })).notify_every, picked);
+    }
+    assert_eq!(load(serde_json::json!({ "notify_every": 0 })).notify_every, 2);
+    assert_eq!(load(serde_json::json!({})).notify_every, 2);
+    // one other setting that no longer parses doesn't undo it
+    assert_eq!(load(serde_json::json!({ "notify_every": 30, "notify": "?" })).notify_every, 2);
 }
 
 #[cfg(test)]
@@ -648,6 +687,10 @@ pub(crate) fn settings_from_value(raw: serde_json::Value) -> Settings {
     let Ok(serde_json::Value::Object(mut merged)) = serde_json::to_value(Settings::default()) else {
         return Settings::default();
     };
+    // these say that a change was made to old settings: missing means that it wasn't
+    for once in ["pip_floats", "notify_hurried"] {
+        merged.insert(once.into(), false.into());
+    }
     for (k, v) in stored {
         if !merged.contains_key(&k) {
             continue;
@@ -695,7 +738,7 @@ fn normalize_settings(s: &mut Settings) {
     }
     s.notify_quiet_from = s.notify_quiet_from.min(23);
     s.notify_quiet_to = s.notify_quiet_to.min(23);
-    s.notify_every = s.notify_every.clamp(15, 24 * 60);
+    s.notify_every = s.notify_every.clamp(2, 24 * 60);
 }
 
 pub fn settings_snapshot() -> Arc<Settings> {
@@ -1330,6 +1373,24 @@ pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
         let _ = db().lock().execute(
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
             params![channel_id, j, crate::api::json::now()],
+        );
+    }
+}
+
+/// Puts new videos on top of a channel's saved list. When that list was read stays as it was, so the
+/// feed is still refreshed in full when it is due.
+pub fn feed_cache_add(channel_id: &str, videos: &[VideoItem]) {
+    let (mut list, at) = feed_cache_get(channel_id).unwrap_or_default();
+    let known: std::collections::HashSet<String> = list.iter().map(|v| v.id.clone()).collect();
+    let fresh: Vec<VideoItem> = videos.iter().filter(|v| !known.contains(&v.id)).cloned().collect();
+    if fresh.is_empty() {
+        return;
+    }
+    list.splice(0..0, fresh);
+    if let Ok(j) = serde_json::to_string(&list) {
+        let _ = db().lock().execute(
+            "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json",
+            params![channel_id, j, at],
         );
     }
 }

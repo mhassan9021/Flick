@@ -456,7 +456,7 @@ impl AppView {
             let route = r.route.clone();
             let picture = match (&r.picture, f.kind) {
                 (pic, FlyKind::Subscriptions) => avatar(pic.as_deref(), px(rem * 2.125), &r.title, cx),
-                (Some(url), _) if !url.is_empty() => img(SharedString::from(url.clone())).w(rems(3.5)).h(rems(1.96875)).object_fit(ObjectFit::Cover).rounded(px(7.)).into_any_element(),
+                (Some(url), _) if !url.is_empty() => div().relative().flex_none().w(rems(3.5)).h(rems(1.96875)).child(img(SharedString::from(url.clone())).size_full().object_fit(ObjectFit::Cover).rounded(px(7.))).child(crate::ui::liquid::rim(px(7.), None, cx)).into_any_element(),
                 _ => div().flex().flex_none().items_center().justify_center().w(rems(3.5)).h(rems(1.96875)).rounded(px(7.)).bg(p.chip).child(icon(r.icon).size_4().text_color(p.text)).into_any_element(),
             };
             let wait = 25 * i as u64;

@@ -782,7 +782,7 @@ impl Mpv {
     /// Sets the size frames are rendered at (physical pixels).
     pub fn set_render_size(&self, w: u32, h: u32) {
         let mut t = self.render.target.lock();
-        let (w, h) = (w.clamp(16, 3840), h.clamp(16, 2160));
+        let (w, h) = (w.clamp(16, 7680), h.clamp(16, 4320));
         if *t != (w, h) {
             *t = (w, h);
             drop(t);

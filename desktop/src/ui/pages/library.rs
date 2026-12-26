@@ -725,9 +725,10 @@ impl Render for LibraryPage {
                 let id = pl.id;
                 div()
                     .id(SharedString::from(format!("lp-{id}")))
+                    .group("card")
                     .flex()
                     .flex_col()
-                    .gap_2()
+                    .gap_3()
                     .w(w)
                     .cursor_pointer()
                     .on_click(move |_, window, cx| navigate(Route::LocalPlaylist(id), window, cx))
@@ -737,10 +738,11 @@ impl Render for LibraryPage {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .mb(px(-8.))
                             .when(pl.protected, |d| d.child(icon(if pl.name == "Watch later" { "clock" } else { "heart" }).size_4().text_color(p.text2)))
                             .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(if pl.protected { translate(&pl.name).to_string() } else { pl.name.clone() })),
                     )
-                    .child(div().text_xs().text_color(p.text2).child(translate("Local, private")))
+                    .child(div().text_sm().text_color(p.text2).child(translate("Local, private")))
                     .into_any_element()
             })
             .collect();

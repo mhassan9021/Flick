@@ -7,14 +7,16 @@ use crate::ui::{blocking, toast};
 use gpui_kit::*;
 use anyhow::{Result, anyhow};
 use serde_json::Value;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 const REPO: &str = "xskysharma/bbm-tube";
 pub const RELEASES_PAGE: &str = "https://github.com/xskysharma/bbm-tube/releases";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Release {
     pub tag: String,
     pub name: String,
@@ -25,7 +27,7 @@ pub struct Release {
     pub asset: Option<Asset>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Asset {
     pub name: String,
     pub url: String,
@@ -141,6 +143,18 @@ fn appimage() -> Option<std::path::PathBuf> {
     (std::env::current_exe().ok()?.starts_with(mount) && file.is_file()).then_some(file)
 }
 
+/// A file is only ever saved under a plain name.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\', ':']) && !name.starts_with('.')
+}
+
+/// Only files of this project's releases.
+fn from_this_repo(url: &str) -> bool {
+    url.strip_prefix("https://github.com/").and_then(|u| u.strip_prefix(REPO)).and_then(|u| u.strip_prefix("/releases/download/")).is_some_and(|rest| {
+        !rest.contains("..") && !rest.contains(['?', '#', '\\', '%', '@']) && rest.split('/').count() == 2 && rest.split('/').all(|part| !part.is_empty())
+    })
+}
+
 fn pick_asset(assets: &[Value], kind: Install) -> Option<Asset> {
     assets.iter().find_map(|a| {
         let name = a.get("name")?.as_str()?;
@@ -148,10 +162,7 @@ fn pick_asset(assets: &[Value], kind: Install) -> Option<Asset> {
             return None;
         }
         let url = a.get("browser_download_url")?.as_str()?;
-        // only files of this project's releases, saved under a plain file name
-        let plain = !name.is_empty() && !name.contains(['/', '\\', ':']) && !name.starts_with('.');
-        let ours = url.starts_with(&format!("https://github.com/{REPO}/releases/download/"));
-        if !plain || !ours {
+        if !plain_name(name) || !from_this_repo(url) {
             return None;
         }
         let sha256 = a
@@ -232,10 +243,16 @@ pub fn check_quietly(cx: &mut App) {
 }
 
 fn look(manual: bool, dialog: bool, cx: &mut App) {
-    if matches!(status(cx), Status::Downloading(..) | Status::Ready(_) | Status::Installing(_)) || BUSY.swap(true, Ordering::SeqCst) {
+    // one that waits for its restart gives way to a newer one only
+    let waiting = match status(cx) {
+        Status::Downloading(..) | Status::Installing(_) => return,
+        Status::Ready(r) => Some(r),
+        _ => None,
+    };
+    if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
-    if manual {
+    if manual && waiting.is_none() {
         set_status(Status::Checking, cx);
     }
     cx.spawn(async move |cx| {
@@ -248,19 +265,26 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
         .await;
         BUSY.store(false, Ordering::SeqCst);
         cx.update(|cx| match res {
+            // a download, or its restart, began while GitHub was asked
+            Ok(_) if matches!(status(cx), Status::Downloading(..) | Status::Installing(_)) => {}
+            Ok((found, _)) if waiting.as_ref().is_some_and(|w| found.as_ref().is_none_or(|r| !is_newer(&r.tag, &w.tag))) => {
+                if manual {
+                    show_dialog(cx);
+                }
+            }
             Ok((Some(rel), have)) => {
-                let tag = rel.tag.clone();
-                let skipped = store::kv_get("update_skip").as_deref() == Some(rel.tag.as_str());
+                let is = |key: &str| store::kv_get(key).as_deref() == Some(rel.tag.as_str());
+                let (skipped, stopped) = (is("update_skip"), is("update_stopped"));
                 if !skipped {
                     crate::notify::update(&rel.tag, have == Have::All, cx);
                 }
+                let by_itself = !skipped && !stopped && have != Have::All && store::settings_snapshot().fetch_updates && Install::current().updates_itself();
                 set_status(if have == Have::All { Status::Ready(rel) } else { Status::Available(rel) }, cx);
-                // asked for before, and cut short by closing the app
-                let goes_on = have == Have::Part && store::kv_get("update_file").as_deref() == Some(tag.as_str());
-                if goes_on {
-                    download(cx);
+                if by_itself {
+                    fetch_quietly(cx);
                 }
-                if manual || (dialog && !skipped && !goes_on) {
+                // what comes by itself says so in the top bar, and interrupts nothing
+                if manual || (dialog && !skipped && !by_itself) {
                     show_dialog(cx);
                 }
             }
@@ -271,7 +295,9 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
                 }
             }
             Err(e) => {
-                if manual {
+                if manual && waiting.is_some() {
+                    show_dialog(cx);
+                } else if manual {
                     let why = check_failed(&format!("{e:#}"));
                     set_status(Status::Error(why.clone()), cx);
                     toast(cx, tf!("Could not check for updates: {0}", why));
@@ -293,25 +319,56 @@ fn check_failed(e: &str) -> String {
     }
 }
 
-/// Startup check, as soon as the first page is up. Also cleans up the installer of the
-/// version that runs now, if `delete_installer_after_update` is on.
+/// Goes on with an update from an earlier run, or offers it when it is complete, without asking
+/// GitHub first. Then the startup check, as soon as the first page is up. Also cleans up the
+/// installer of the version that runs now, if `delete_installer_after_update` is on.
 pub fn check_on_startup(cx: &mut App) {
-    if store::settings_snapshot().delete_installer_after_update {
-        std::thread::spawn(|| {
-            // one that still has to be installed is kept
-            let newer = store::kv_get("update_file").is_some_and(|tag| is_newer(&tag, current_version()));
+    // the app may go away at any moment from here on: what is under way then goes on without it
+    cx.on_app_quit(|cx| {
+        finish_without_window(cx);
+        std::future::ready(())
+    })
+    .detach();
+    cx.spawn(async move |cx| {
+        let tidy = store::settings_snapshot().delete_installer_after_update;
+        let begun = blocking(move || {
             let dir = update_dir();
-            if !newer && dir.exists() {
-                let _ = std::fs::remove_dir_all(&dir);
+            let begun = load_job(&dir, current_version(), Install::current());
+            if begun.is_none() && dir.exists() {
+                if tidy {
+                    let _ = std::fs::remove_dir_all(&dir);
+                } else {
+                    let _ = std::fs::remove_file(dir.join(JOB));
+                }
+            }
+            begun.map(|r| {
+                let have = r.asset.as_ref().map_or(Have::Nothing, |a| Have::of(&dir, a));
+                (r, have)
+            })
+        })
+        .await;
+        cx.background_executor().timer(Duration::from_millis(1500)).await;
+        cx.update(|cx| {
+            if !matches!(status(cx), Status::Idle) {
+                return;
+            }
+            let skipped = |r: &Release| store::kv_get("update_skip").as_deref() == Some(r.tag.as_str());
+            match begun {
+                Some((r, Have::All)) if !skipped(&r) => {
+                    crate::notify::update(&r.tag, true, cx);
+                    set_status(Status::Ready(r), cx);
+                    show_dialog(cx);
+                }
+                Some((r, _)) if !skipped(&r) => {
+                    set_status(Status::Available(r), cx);
+                    fetch_quietly(cx);
+                }
+                _ => {}
+            }
+            if store::settings_snapshot().check_updates {
+                check_now(false, cx);
             }
         });
-    }
-    if !store::settings_snapshot().check_updates {
-        return;
-    }
-    cx.spawn(async move |cx| {
-        cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-        cx.update(|cx| check_now(false, cx));
     })
     .detach();
 }
@@ -325,6 +382,7 @@ fn show_dialog(cx: &mut App) {
 pub fn skip(cx: &mut App) {
     if let Status::Available(r) | Status::Ready(r) = status(cx) {
         store::kv_set("update_skip", &r.tag);
+        let _ = std::fs::remove_file(update_dir().join(JOB));
         // the top bar no longer asks for it either
         set_status(Status::Idle, cx);
     }
@@ -338,6 +396,164 @@ fn update_dir() -> PathBuf {
 fn part_path(dir: &Path, asset: &Asset) -> PathBuf {
     // named after its content, so that it is never continued with another file
     dir.join(format!("{}.part", asset.sha256.as_deref().and_then(|h| h.get(..16)).unwrap_or("update")))
+}
+
+/// The update that was begun. It is there for as long as it is wanted: taking it away stops a
+/// download, also one that goes on without the window.
+const JOB: &str = "update.json";
+/// Held by the one process that downloads.
+const LOCK: &str = "lock";
+/// The hidden argument of the copy that finishes a download after the app was closed.
+pub const FINISH_ARG: &str = "--finish-update";
+
+fn save_job(dir: &Path, rel: &Release) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let new = dir.join("update.json.new");
+    std::fs::write(&new, serde_json::to_vec(rel)?)?;
+    std::fs::rename(&new, dir.join(JOB))?;
+    Ok(())
+}
+
+/// The update that was begun, if it still makes sense. The file is read as if a stranger had
+/// written it: the address, the names and the checksum are looked at again.
+fn load_job(dir: &Path, current: &str, kind: Install) -> Option<Release> {
+    let rel: Release = serde_json::from_slice(&std::fs::read(dir.join(JOB)).ok()?).ok()?;
+    let a = rel.asset.as_ref()?;
+    let sum = a.sha256.as_deref().is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    let whole = a.size > 0 && a.size < 2 << 30;
+    let ours = plain_name(&a.name) && from_this_repo(&a.url) && a.url.ends_with(&format!("/{}", a.name));
+    (kind.updates_itself() && kind.wants(&a.name) && ours && sum && whole && is_newer(&rel.tag, current)).then_some(rel)
+}
+
+/// Whether the update in `dir` is still this one and still wanted.
+fn wanted(dir: &Path, asset: &Asset) -> bool {
+    let job = std::fs::read(dir.join(JOB)).ok().and_then(|b| serde_json::from_slice::<Release>(&b).ok());
+    job.and_then(|r| r.asset).is_some_and(|a| a == *asset)
+}
+
+/// The right to download, given back when it is dropped or its process ends in any way.
+fn try_lock(dir: &Path) -> Result<Option<std::fs::File>> {
+    std::fs::create_dir_all(dir)?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+
+/// [`fetch`] by one process at a time. While another one downloads, this one shows how far it is
+/// and then takes what is there.
+fn fetch_alone(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<Option<PathBuf>> {
+    let _alone = loop {
+        if let Some(lock) = try_lock(dir)? {
+            break lock;
+        }
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        progress(std::fs::metadata(part_path(dir, asset)).map(|m| m.len()).unwrap_or(0));
+        std::thread::sleep(Duration::from_millis(400));
+    };
+    fetch(dir, asset, pauses, cancel, progress)
+}
+
+/// How long the copy without a window goes on trying, and its pauses between tries in seconds.
+const FINISH_WITHIN: Duration = Duration::from_secs(2 * 3600);
+const FINISH_PAUSES: [u64; 7] = [5, 15, 30, 60, 120, 300, 600];
+
+/// What the copy without a window does: finishes and checks the download that was begun, and
+/// nothing else. It takes no address from outside, asks nobody and installs nothing.
+pub fn finish_in_background() {
+    let dir = update_dir();
+    if let Err(e) = finish(&dir, current_version(), Install::current(), &FINISH_PAUSES, Duration::from_secs(60)) {
+        eprintln!("bbm-tube: the update could not be finished: {e:#}");
+    }
+}
+
+/// True when the whole, checked file is there. `patience` is how long to wait for the app, which is
+/// just closing, to let go of the download.
+fn finish(dir: &Path, current: &str, kind: Install, pauses: &[u64], patience: Duration) -> Result<bool> {
+    let begun = Instant::now();
+    let _alone = loop {
+        if let Some(lock) = try_lock(dir)? {
+            break lock;
+        }
+        if begun.elapsed() >= patience {
+            return Ok(false); // another one sees to it
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let Some(asset) = load_job(dir, current, kind).and_then(|r| r.asset) else { return Ok(false) };
+    let stop = Arc::new(AtomicBool::new(false));
+    // stops when the update is no longer wanted, and after a while in any case
+    let (watch, watched, looked_after) = (stop.clone(), dir.to_path_buf(), asset.clone());
+    std::thread::spawn(move || {
+        // the watcher is not needed any more when nobody else holds the flag
+        while Arc::strong_count(&watch) > 1 {
+            if begun.elapsed() >= FINISH_WITHIN || !wanted(&watched, &looked_after) {
+                watch.store(true, Ordering::SeqCst);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    Ok(fetch(dir, &asset, pauses, &stop, |_| {})?.is_some())
+}
+
+/// The program that finishes a download: the AppImage itself, as its mounted copy goes away with
+/// this process, else this executable.
+fn finisher(appimage: Option<PathBuf>, exe: PathBuf) -> std::process::Command {
+    let in_mount = appimage.is_some();
+    let mut c = std::process::Command::new(appimage.unwrap_or(exe));
+    c.arg(FINISH_ARG);
+    if in_mount {
+        // these point into the mount of this run
+        for v in ["APPIMAGE", "APPDIR", "LD_LIBRARY_PATH", "ARGV0"] {
+            c.env_remove(v);
+        }
+    }
+    // a program started here must not hold on to the folder the app was opened from
+    c.current_dir(store::data_dir());
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c
+}
+
+/// The app closes with a download under way: a copy without a window goes on with it.
+fn finish_without_window(cx: &App) {
+    static ONCE: AtomicBool = AtomicBool::new(false);
+    if !matches!(status(cx), Status::Downloading(..)) || ONCE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    let image = appimage();
+    #[cfg(not(target_os = "linux"))]
+    let image = None;
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut c = finisher(image, exe);
+    #[cfg(unix)]
+    {
+        // out of reach of a terminal that is closed
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        // whoever started the app may have put it in a job that ends all of it together; not every job lets go
+        c.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
+        if c.spawn().is_ok() {
+            return;
+        }
+        c.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    if let Err(e) = c.spawn() {
+        // it goes on at the next start
+        eprintln!("bbm-tube: the update waits for the next start: {e}");
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -380,7 +596,8 @@ fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progres
     std::fs::create_dir_all(dir)?;
     let (path, part) = (dir.join(&asset.name), part_path(dir, asset));
     // files of other versions
-    for e in std::fs::read_dir(dir)?.flatten().filter(|e| e.path() != path && e.path() != part) {
+    let kept = [path.clone(), part.clone(), dir.join(JOB), dir.join(LOCK)];
+    for e in std::fs::read_dir(dir)?.flatten().filter(|e| !kept.contains(&e.path())) {
         let _ = std::fs::remove_file(e.path());
     }
     if verified(&path, asset).is_ok() {
@@ -411,6 +628,8 @@ fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progres
                 }
             },
             Err(Stopped::Cancelled) => return Ok(None),
+            // trying again helps neither with a full disk nor with a file that was taken back
+            Err(Stopped::Broken(e)) if hopeless(&e) => return Err(e),
             Err(Stopped::Broken(e)) => {
                 // a slow line that keeps giving something isn't a reason to stop
                 if length() > before {
@@ -429,21 +648,64 @@ fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progres
     }
 }
 
+fn hopeless(e: &anyhow::Error) -> bool {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem, StorageFull};
+    e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|io| matches!(io.kind(), StorageFull | PermissionDenied | ReadOnlyFilesystem))
+        || ["HTTP 404", "HTTP 410"].iter().any(|gone| e.to_string().starts_with(gone))
+}
+
+/// Why an update didn't come and what helps, in words for everybody.
+fn fetch_failed(e: &anyhow::Error) -> &'static str {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem, StorageFull};
+    let io = |kinds: &[std::io::ErrorKind]| e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|io| kinds.contains(&io.kind()));
+    let said = format!("{e:#}");
+    if io(&[StorageFull]) {
+        t("There isn't enough free space for the update. Free some, then try again")
+    } else if io(&[PermissionDenied, ReadOnlyFilesystem]) {
+        t("BBM-Tube can't write to its own folder. Check its permissions, then try again")
+    } else if said.contains("gave no checksum") {
+        t("GitHub gave no checksum for the update, so it wasn't taken. Get it from the releases page")
+    } else if said.contains("checksum") {
+        t("The update arrived damaged and was thrown away. Try again")
+    } else if said.contains("HTTP 404") || said.contains("HTTP 410") {
+        t("This update was taken back. Check for updates again later")
+    } else {
+        t("The connection was lost. What has arrived is kept, and the update goes on from there")
+    }
+}
+
 /// Downloads the new version in the background and checks it. Nothing is installed yet.
 pub fn download(cx: &mut App) {
+    store::kv_set("update_stopped", "");
+    start_download(true, cx);
+}
+
+/// The same without having been asked: when it fails, the next check tries again and nobody is told.
+fn fetch_quietly(cx: &mut App) {
+    start_download(false, cx);
+}
+
+fn start_download(asked: bool, cx: &mut App) {
     let Status::Available(rel) = status(cx) else { return };
     let Some(asset) = rel.asset.clone().filter(|_| Install::current().updates_itself()) else {
+        if !asked {
+            return;
+        }
         // no installer for this platform: the release page has the downloads
         let _ = open::that(&rel.page);
         return;
     };
     let cancel = Arc::new(AtomicBool::new(false));
     cx.default_global::<Updates>().cancel = cancel.clone();
-    store::kv_set("update_file", &rel.tag);
     set_status(Status::Downloading(rel.clone(), 0.0), cx);
     let have = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let (h2, size) = (have.clone(), asset.size.max(1));
-    let mut result = Box::pin(blocking(move || fetch(&update_dir(), &asset, &[2, 5, 10, 20, 40, 60], &cancel, |n| h2.store(n, Ordering::Relaxed))));
+    let job = rel.clone();
+    let mut result = Box::pin(blocking(move || {
+        let dir = update_dir();
+        save_job(&dir, &job)?;
+        fetch_alone(&dir, &asset, &[2, 5, 10, 20, 40, 60], &cancel, |n| h2.store(n, Ordering::Relaxed))
+    }));
     cx.spawn(async move |cx| {
         let mut shown = 0;
         let res = loop {
@@ -469,18 +731,24 @@ pub fn download(cx: &mut App) {
             Ok(None) => set_status(Status::Available(rel), cx),
             Err(e) => {
                 set_status(Status::Available(rel), cx);
-                let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
-                crate::ui::toast_with_action(cx, tf!("Update failed: {0}", format_args!("{e:#}")), Some((t("Try again").into(), again)));
+                eprintln!("bbm-tube: the update did not come: {e:#}");
+                if asked {
+                    let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
+                    crate::ui::toast_with_actions_for(cx, fetch_failed(&e), vec![(t("Try again").into(), again)], Duration::from_secs(10));
+                }
             }
         });
     })
     .detach();
 }
 
-/// Stops the download. What is there is kept until the app closes, for when it is asked for again.
+/// Stops the download, also in a copy without a window. What is there is kept until the app closes,
+/// for when it is asked for again; by itself this version isn't fetched any more.
 pub fn cancel(cx: &mut App) {
-    // not taken up again by the next start
-    store::kv_set("update_file", "");
+    if let Status::Downloading(r, _) = status(cx) {
+        store::kv_set("update_stopped", &r.tag);
+    }
+    let _ = std::fs::remove_file(update_dir().join(JOB));
     if let Some(u) = cx.try_global::<Updates>() {
         u.cancel.store(true, Ordering::SeqCst);
     }
@@ -503,8 +771,10 @@ pub fn install(cx: &mut App) {
         cx.update(|cx| match checked {
             Ok(path) => run_installer(&path, rel, cx),
             Err(e) => {
+                eprintln!("bbm-tube: the update is not the file that was checked: {e:#}");
                 set_status(Status::Available(rel), cx);
-                toast(cx, tf!("Update failed: {0}", e));
+                let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
+                crate::ui::toast_with_actions_for(cx, t("The downloaded update was changed or removed, so it wasn't installed"), vec![(t("Download again").into(), again)], Duration::from_secs(10));
             }
         });
     })
@@ -533,8 +803,9 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
     #[cfg(target_os = "linux")]
     {
         let path = path.to_path_buf();
+        let Some(asset) = rel.asset.clone() else { return };
         cx.spawn(async move |cx| {
-            let res = blocking(move || linux::install(&path)).await;
+            let res = blocking(move || linux::install(&path, &asset)).await;
             cx.update(|cx| match res {
                 Ok(program) => {
                     store::kv_set("update_skip", "");
@@ -556,13 +827,13 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{Install, appimage};
+    use super::{Asset, Install, appimage, verified};
     use anyhow::{Context as _, Result, anyhow, bail};
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
     /// Puts the checked download in place and returns what to start.
-    pub fn install(new: &Path) -> Result<PathBuf> {
+    pub fn install(new: &Path, asset: &Asset) -> Result<PathBuf> {
         match Install::current() {
             Install::Deb => {
                 // asks for the password in the desktop's own window; apt sees to
@@ -583,7 +854,7 @@ mod linux {
             }
             Install::AppImage => {
                 let current = appimage().ok_or_else(|| anyhow!("the AppImage has moved"))?;
-                replace(new, &current)?;
+                replace(new, &current, |copy| verified(copy, asset))?;
                 Ok(current)
             }
             _ => bail!("this copy can't update itself"),
@@ -591,12 +862,16 @@ mod linux {
     }
 
     /// Swaps in the new file in one step: whatever goes wrong, one whole version is left.
-    pub fn replace(new: &Path, current: &Path) -> Result<()> {
+    /// The copy that takes its place is checked, not only the file it was made from.
+    pub fn replace(new: &Path, current: &Path, check: impl Fn(&Path) -> Result<()>) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let part = current.with_extension("update-part");
         let done = std::fs::copy(new, &part)
-            .and_then(|_| std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)))
-            .and_then(|_| std::fs::rename(&part, current));
+            .and_then(|_| std::fs::File::open(&part)?.sync_all())
+            .map_err(anyhow::Error::from)
+            .and_then(|_| check(&part))
+            .and_then(|_| Ok(std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755))?))
+            .and_then(|_| Ok(std::fs::rename(&part, current)?));
         if done.is_err() {
             let _ = std::fs::remove_file(&part);
         }
@@ -775,6 +1050,115 @@ mod tests {
         assert_eq!(Have::of(&dir, &a), Have::Nothing);
     }
 
+    /// A begun update as the app leaves it behind when it is closed.
+    fn begun(name: &str) -> (PathBuf, Vec<u8>, Release) {
+        let (dir, body, mut a) = file(name);
+        a.name = "bbm-tube_9.0.0_amd64.deb".into();
+        a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/{}", a.name);
+        let rel = Release { tag: "v9.0.0".into(), name: "BBM-Tube 9.0.0".into(), notes: "- One".into(), page: String::new(), prerelease: false, asset: Some(a) };
+        save_job(&dir, &rel).unwrap();
+        (dir, body, rel)
+    }
+
+    #[test]
+    fn a_begun_update_is_kept_for_the_next_start() {
+        let (dir, body, rel) = begun("job test");
+        assert_eq!(load_job(&dir, "2.0.11", Install::Deb).as_ref(), Some(&rel));
+        // already there, or for another kind of install
+        assert!(load_job(&dir, "9.0.0", Install::Deb).is_none());
+        assert!(load_job(&dir, "2.0.11", Install::AppImage).is_none());
+        assert!(load_job(&dir, "2.0.11", Install::Other).is_none());
+        let a = rel.asset.clone().unwrap();
+        std::fs::write(part_path(&dir, &a), &body[..1000]).unwrap();
+        assert_eq!(Have::of(&dir, &a), Have::Part);
+        assert!(wanted(&dir, &a));
+        std::fs::remove_file(dir.join(JOB)).unwrap();
+        assert!(!wanted(&dir, &a) && load_job(&dir, "2.0.11", Install::Deb).is_none());
+        std::fs::write(dir.join(JOB), "{ not json").unwrap();
+        assert!(load_job(&dir, "2.0.11", Install::Deb).is_none());
+    }
+
+    #[test]
+    fn a_begun_update_from_elsewhere_is_refused() {
+        let (dir, _, rel) = begun("forged job test");
+        let refused = |change: fn(&mut Asset)| {
+            let mut forged = rel.clone();
+            change(forged.asset.as_mut().unwrap());
+            save_job(&dir, &forged).unwrap();
+            load_job(&dir, "2.0.11", Install::Deb).is_none()
+        };
+        assert!(!refused(|_| {}));
+        assert!(refused(|a| a.url = format!("https://example.com/{}", a.name)));
+        assert!(refused(|a| a.url = format!("http://github.com/{REPO}/releases/download/v9.0.0/{}", a.name)));
+        assert!(refused(|a| a.url = format!("https://github.com/{REPO}/releases/download/../../../../someone/else/{}", a.name)));
+        assert!(refused(|a| a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/%2e%2e/{}", a.name)));
+        assert!(refused(|a| a.url = format!("https://github.com/{REPO}@example.com/releases/download/v9.0.0/{}", a.name)));
+        assert!(refused(|a| a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/other.deb")));
+        assert!(refused(|a| a.name = "../bbm-tube_9.0.0_amd64.deb".into()));
+        assert!(refused(|a| a.name = "evil.deb".into()));
+        assert!(refused(|a| a.sha256 = None));
+        assert!(refused(|a| a.sha256 = Some("abc".into())));
+        assert!(refused(|a| a.size = 0));
+    }
+
+    #[test]
+    fn one_at_a_time_and_the_other_takes_over() {
+        let (dir, body, rel) = begun("lock test");
+        let mut a = rel.asset.unwrap();
+        let held = try_lock(&dir).unwrap().unwrap();
+        assert!(try_lock(&dir).unwrap().is_none());
+        // the copy without a window doesn't wait for ever
+        assert!(!finish(&dir, "2.0.11", Install::Deb, &[], Duration::from_millis(10)).unwrap());
+        // the app shows how far the other one is, and goes on from there once it has let go
+        std::fs::write(part_path(&dir, &a), &body[..200_000]).unwrap();
+        let (url, server) = serve(vec![rest], body.clone());
+        a.url = url;
+        let (seen, held) = (std::sync::Mutex::new(Vec::new()), std::sync::Mutex::new(Some(held)));
+        let path = fetch_alone(&dir, &a, &[], &AtomicBool::new(false), |n| {
+            seen.lock().unwrap().push(n);
+            drop(held.lock().unwrap().take());
+        });
+        assert_eq!(std::fs::read(path.unwrap().unwrap()).unwrap(), body);
+        assert_eq!(seen.lock().unwrap()[0], 200_000);
+        assert_eq!(server.join().unwrap(), [200_000]);
+        assert!(try_lock(&dir).unwrap().is_some(), "given back");
+    }
+
+    #[test]
+    fn a_closed_app_leaves_a_finished_update() {
+        let (dir, body, rel) = begun("finish test");
+        let a = rel.asset.clone().unwrap();
+        // all of it had arrived, and the app was closed before it was checked
+        std::fs::write(part_path(&dir, &a), &body).unwrap();
+        assert!(finish(&dir, "2.0.11", Install::Deb, &[], Duration::ZERO).unwrap());
+        assert_eq!(Have::of(&dir, &a), Have::All);
+        assert_eq!(load_job(&dir, "2.0.11", Install::Deb).as_ref(), Some(&rel), "offered at the next start");
+        // again: nothing to do
+        assert!(finish(&dir, "2.0.11", Install::Deb, &[], Duration::ZERO).unwrap());
+        // taken back by the user, or installed meanwhile
+        assert!(!finish(&dir, "9.0.0", Install::Deb, &[], Duration::ZERO).unwrap());
+        std::fs::remove_file(dir.join(JOB)).unwrap();
+        assert!(!finish(&dir, "2.0.11", Install::Deb, &[], Duration::ZERO).unwrap());
+    }
+
+    #[test]
+    fn the_copy_without_a_window_gets_nothing_but_its_argument() {
+        let c = finisher(None, "/usr/bin/bbm-tube".into());
+        assert_eq!((c.get_program().to_str(), c.get_args().collect::<Vec<_>>()), (Some("/usr/bin/bbm-tube"), vec![std::ffi::OsStr::new(FINISH_ARG)]));
+        let c = finisher(Some("/home/a/BBM-Tube.AppImage".into()), "/tmp/.mount_x/usr/bin/bbm-tube".into());
+        assert_eq!(c.get_program(), "/home/a/BBM-Tube.AppImage");
+        assert!(c.get_envs().any(|(k, v)| k == "APPDIR" && v.is_none()));
+    }
+
+    #[test]
+    fn failures_are_said_in_plain_words() {
+        let io = |k: std::io::ErrorKind| anyhow::Error::from(std::io::Error::from(k)).context("download failed");
+        assert!(hopeless(&io(std::io::ErrorKind::StorageFull)) && fetch_failed(&io(std::io::ErrorKind::StorageFull)).contains("free space"));
+        assert!(hopeless(&anyhow!("HTTP 404")) && !hopeless(&anyhow!("HTTP 503")));
+        assert!(!hopeless(&io(std::io::ErrorKind::ConnectionReset)) && fetch_failed(&io(std::io::ErrorKind::ConnectionReset)).contains("connection was lost"));
+        assert!(fetch_failed(&anyhow!("the download doesn't match the release's checksum")).contains("damaged"));
+    }
+
     #[test]
     fn a_server_that_cant_resume_starts_over() {
         for second in [whole, none] {
@@ -837,6 +1221,7 @@ mod tests {
     }
     #[test]
     fn versions() {
+        assert!(is_newer("v2.0.12", "2.0.11") && !is_newer("v2.0.11", "2.0.11"));
         assert!(is_newer("v0.1.0", "0.1.0-alpha"));
         assert!(is_newer("v0.1.0-beta", "0.1.0-alpha"));
         assert!(is_newer("v0.1.0-alpha.2", "0.1.0-alpha"));
@@ -894,10 +1279,12 @@ mod tests {
         let (new, current) = (dir.join("new"), dir.join("BBM-Tube.AppImage"));
         std::fs::write(&new, "new").unwrap();
         std::fs::write(&current, "old").unwrap();
-        super::linux::replace(&new, &current).unwrap();
+        assert!(super::linux::replace(&new, &current, |_| Err(anyhow!("not the release's file"))).is_err());
+        assert_eq!(std::fs::read(&current).unwrap(), b"old");
+        super::linux::replace(&new, &current, |copy| Ok(assert_eq!(std::fs::read(copy)?, b"new"))).unwrap();
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
         assert_eq!(std::fs::metadata(&current).unwrap().permissions().mode() & 0o777, 0o755);
-        assert!(super::linux::replace(&dir.join("missing"), &current).is_err());
+        assert!(super::linux::replace(&dir.join("missing"), &current, |_| Ok(())).is_err());
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
     }

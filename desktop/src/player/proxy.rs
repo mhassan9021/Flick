@@ -448,7 +448,7 @@ pub(super) fn select_master(text: &str, max_height: u32, audio_name: Option<&str
     let chosen = if fits.is_empty() {
         variants.iter().min_by_key(|(l, _)| (class(l), bw(l)))
     } else {
-        fits.into_iter().max_by_key(|(l, _)| (compatible(l), class(l), !crate::api::streams::is_hdr_codecs(&hls_attr(l, "CODECS").unwrap_or_default()), codec_rank(l), bw(l)))
+        fits.into_iter().max_by_key(|(l, _)| (class(l), compatible(l), !crate::api::streams::is_hdr_codecs(&hls_attr(l, "CODECS").unwrap_or_default()), codec_rank(l), bw(l)))
     };
     let (inf, uri) = chosen?;
     let mut out = String::new();

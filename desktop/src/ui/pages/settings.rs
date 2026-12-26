@@ -44,6 +44,7 @@ pub fn open_tools(window: &mut Window, cx: &mut App) {
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
+    (Section::About, "About", "about"),
     (Section::General, "General", "general"),
     (Section::Player, "Player", "player"),
     (Section::Premium, "Premium features", "favorites"),
@@ -56,7 +57,6 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Downloads, "Downloads", "downloads"),
     (Section::Notifications, "Notifications", "bells"),
     (Section::Data, "Import / export", "backup"),
-    (Section::About, "About", "about"),
 ];
 
 pub struct SettingsPage {
@@ -1610,8 +1610,13 @@ impl SettingsPage {
                 card(cx)
                     .child(row("New videos", "From the channels you follow", switch("nt-videos", s.notify_videos, |s, v| s.notify_videos = v, cx), cx))
                     .when(s.notify_videos, |d| {
-                        let every = self.choice("nt-every", &[(15u32, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
-                        d.child(row("Look for new videos", "While BBM-Tube is running. These checks pause while you are incognito.", every, cx))
+                        let every = self.choice("nt-every", &[(2u32, "As fast as possible (every 2 minutes)"), (5, "Every 5 minutes"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
+                        let note = if cfg!(windows) {
+                            "While BBM-Tube is running, also in the notification area. Nothing is checked once it is fully closed: turn on Minimize to tray and Start with Windows under General to keep it going. Many channels take a little longer, and it pauses while you are incognito."
+                        } else {
+                            "While BBM-Tube is running, also when it is minimized. Nothing is checked once it is closed. Many channels take a little longer, and it pauses while you are incognito."
+                        };
+                        d.child(row("Look for new videos", note, every, cx))
                     })
                     .child(row("Downloads", "When one is finished or has failed", switch("nt-downloads", s.notify_downloads, |s, v| s.notify_downloads = v, cx), cx))
                     .child(row("Updates", "When a new version is there or ready to install", switch("nt-updates", s.notify_updates, |s, v| s.notify_updates = v, cx), cx)),
@@ -1675,6 +1680,7 @@ impl SettingsPage {
                 row("Updates", &text, btn, cx)
             })
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
+            .child(row("Download updates in the background", "A new version comes by itself, also after BBM-Tube is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
             .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
@@ -1793,7 +1799,7 @@ impl Render for SettingsPage {
                     .text_size(rems(if narrow { 0.875 } else { 0.9375 }))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text)
-                    .when(narrow && !active, |d| d.bg(p.chip).shadow(vec![p.lit()]))
+                    .when(narrow && !active, |d| p.cut(d))
                     .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(icon(liquid::line_icon(ic)).size(rems(if narrow { 1. } else { 1.25 })).text_color(if active { p.tint } else { p.text }))

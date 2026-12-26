@@ -120,6 +120,11 @@ fn main() {
         std::env::set_var("no_proxy", "127.0.0.1,localhost,::1");
         std::env::set_var("NO_PROXY", "127.0.0.1,localhost,::1");
     }
+    // a copy that finishes an update after the app was closed: no window, no database, no links
+    if std::env::args_os().nth(1).is_some_and(|a| a == updater::FINISH_ARG) {
+        updater::finish_in_background();
+        return;
+    }
     perf::init();
     // one running app: a second launch (e.g. a clicked bbm-tube: link) hands over and
     // exits before it opens the database the running one is using

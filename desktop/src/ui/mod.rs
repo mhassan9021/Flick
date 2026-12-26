@@ -591,18 +591,14 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .h_9()
         .px_4()
         .rounded_full()
-        .bg(p.chip)
+        .map(|d| p.cut(d))
         .cursor_pointer()
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
-        .shadow(p.relief(false))
-        .hover(move |s| s.bg(p.hover).shadow(p.relief(true)))
-        .active(move |s| s.bg(p.pressed()).shadow(p.engraved()))
-        .when_some(icon_name, |d, n| match woven_for(n) {
-            Some(name) => d.child(woven(name, rems(1.))),
-            None => d.child(icon(n).size_4().text_color(p.text)),
-        })
+        .hover(move |s| p.cut_lit(s))
+        .active(move |s| p.cut_in(s))
+        .when_some(icon_name, |d, n| d.child(icon(n).size(rems(1.125)).text_color(p.text)))
         .when(!label.is_empty(), |d| d.child(label))
 }
 
@@ -627,7 +623,7 @@ pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<S
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .when(active, |d| p.filled(d).font_weight(FontWeight::SEMIBOLD))
-        .when(!active, move |d| d.bg(p.chip).shadow(vec![p.lit()]).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
+        .when(!active, move |d| p.cut(d).text_color(p.text).hover(move |s| p.cut_lit(s)).active(move |s| p.cut_in(s)))
         .child(label.into())
 }
 

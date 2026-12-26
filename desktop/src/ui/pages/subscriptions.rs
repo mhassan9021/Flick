@@ -36,6 +36,8 @@ pub struct FeedPage {
     rows: Arc<Vec<SubscriptionRow>>,
     row_width: Pixels,
     loading_older: bool,
+    /// how far this page has taken in the new videos of [`crate::feed::fresh_since`]
+    fresh: u64,
     strip: ScrollHandle,
     /// each channel's newest video in the feed it was read from; not worked out anew on every frame
     newest: std::cell::RefCell<(Arc<[VideoItem]>, Arc<std::collections::HashMap<String, i64>>)>,
@@ -53,6 +55,7 @@ impl FeedPage {
             rows: Arc::new(Vec::new()),
             row_width: px(0.),
             loading_older: false,
+            fresh: 0,
             strip: ScrollHandle::new(),
             newest: Default::default(),
         };
@@ -80,6 +83,25 @@ impl FeedPage {
         self.feed = FeedSnapshot { videos: videos.into(), updated_at };
     }
 
+    /// A new video that was announced is in the feed right away.
+    fn take_fresh(&mut self) {
+        let Some((seen, fresh)) = crate::feed::fresh_since(self.fresh) else { return };
+        self.fresh = seen;
+        if let Some(account) = &mut self.account_feed {
+            if let Some(videos) = crate::feed::with_fresh(&account.snapshot.videos, &fresh, |_| true) {
+                account.snapshot.videos = videos.into();
+            }
+            if self.profile.is_none() {
+                self.feed = account.snapshot.clone();
+                return;
+            }
+        }
+        let followed: std::collections::HashSet<String> = self.filter().unwrap_or_else(|| store::subscriptions().into_iter().map(|s| s.channel_id).collect()).into_iter().collect();
+        if let Some(videos) = crate::feed::with_fresh(&self.feed.videos, &fresh, |v| v.channel_id.as_ref().is_some_and(|id| followed.contains(id))) {
+            self.feed.videos = videos.into();
+        }
+    }
+
     fn clear_stale_account_feed(&mut self) {
         if let Some(feed) = &self.account_feed {
             let current = crate::api::auth::session_identity();
@@ -98,6 +120,7 @@ impl FeedPage {
         }
         self.clear_stale_account_feed();
         self.profile = profile;
+        self.fresh = 0;
         self.load_cached();
         if profile.is_none() && self.account_feed.is_none() && crate::api::auth::signed_in() {
             self.refresh(cx);
@@ -109,6 +132,8 @@ impl FeedPage {
         if let Some(session) = session {
             self.account_feed = Some(AccountFeed { session, snapshot: snapshot.clone(), continuation });
         }
+        // a list that was asked for before a new video came in gets it all the same
+        self.fresh = 0;
         if profile == self.profile {
             self.feed = match (&self.account_feed, profile) {
                 (Some(feed), None) => feed.snapshot.clone(),
@@ -325,6 +350,7 @@ impl Render for FeedPage {
             return incognito_state("Subscriptions are hidden while Incognito is on.", cx).into_any_element();
         }
         self.clear_stale_account_feed();
+        self.take_fresh();
         let p = pal(cx);
         let s = store::settings_snapshot();
         let width = content_width(cx);
@@ -516,6 +542,7 @@ mod feed_selection_tests {
             rows: Arc::new(Vec::new()),
             row_width: px(0.),
             loading_older: false,
+            fresh: 0,
             strip: ScrollHandle::new(),
             newest: Default::default(),
         };

@@ -235,6 +235,10 @@ pub struct Player {
     smooth: super::smooth::Smooth,
     /// A quality was picked in the player for this video: that one stays.
     picked_quality: bool,
+    /// The quality before it was lowered for one video, which the next one starts with again.
+    lowered_from: Option<u32>,
+    /// The default quality this player last took over from the settings.
+    default_quality: u32,
     /// times a live stream reached its end and was joined again (#264)
     live_rejoins: u32,
     streams_fetched_at: Option<Instant>,
@@ -495,6 +499,8 @@ impl Player {
             fallback_tried: false,
             smooth: Default::default(),
             picked_quality: false,
+            lowered_from: None,
+            default_quality: s.default_quality,
             live_rejoins: 0,
             streams_fetched_at: None,
             paused_since: None,
@@ -1627,7 +1633,7 @@ impl Player {
         self.load_serial += 1;
         self.fallback_tried = false;
         self.smooth.reset();
-        self.picked_quality = false;
+        self.quality_for_next();
         self.live_rejoins = 0;
         self.streams_fetched_at = None;
         self.close_live();
@@ -1880,10 +1886,12 @@ impl Player {
         self.opening += 1;
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
         streams::invalidate(&id);
+        // others may hold lower qualities only: what this video has is asked of them too
+        let want = self.streams.as_deref().map_or(self.quality, |i| streams::missing_class(i, self.quality).unwrap_or_else(|| streams::best_class(i, self.quality)));
         let serial = self.load_serial;
         let resume = (self.time > 1.0).then_some(self.time);
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || streams::other_streams(&id, &tried)).await;
+            let res = blocking(move || streams::other_streams(&id, &tried, want)).await;
             let _ = this.update(cx, |p, cx| {
                 if p.load_serial != serial {
                     return;
@@ -1919,6 +1927,13 @@ impl Player {
         self.frame_progress = None;
         self.fps = 0.0;
         self.set_playback_ready(false, cx);
+        if self.fetch_taller(start, keep_pause, cx) {
+            // the picture there is stops, so that nothing runs on under the new one
+            if let Some(mpv) = &self.mpv {
+                let _ = mpv.command(&["stop"]);
+            }
+            return;
+        }
         let (Some(mpv), Some(info)) = (self.mpv.clone(), self.streams.clone()) else { return };
         if let Some(("open", started)) = self.playback_timing {
             eprintln!("[player] open to stream selection: {} ms ({})", started.elapsed().as_millis(), info.source);
@@ -2238,11 +2253,68 @@ impl Player {
     pub fn set_quality(&mut self, q: u32, cx: &mut Context<Self>) {
         if q > 0 && store::settings_snapshot().remember_quality {
             store::update_settings(|s| s.default_quality = q);
+            store::kv_set(PICKED, &q.to_string());
+            self.default_quality = q;
         }
         self.picked_quality = q > 0;
+        self.lowered_from = None;
         self.quality = q;
         let t = self.time;
         self.load_current(Some(t), true, cx);
+    }
+
+    /// The quality the next video starts with: what was picked, else the default from the settings.
+    fn quality_for_next(&mut self) {
+        let s = store::settings_snapshot();
+        let picked = store::kv_get(PICKED).and_then(|q| q.parse().ok());
+        (self.quality, self.picked_quality) = next_quality(self.quality, self.lowered_from.take(), self.default_quality, &s, picked);
+        self.default_quality = s.default_quality;
+    }
+
+    /// The height asked for when the video doesn't have it, and what plays instead.
+    pub fn quality_missed(&self) -> Option<(u32, u32)> {
+        let playing = self.current_height();
+        (!self.loading && !self.audio_only && playing > 0 && self.quality > playing).then_some((self.quality, playing))
+    }
+
+    /// Gets the streams for a quality the current ones leave out, such as 8K. True while it does.
+    fn fetch_taller(&mut self, start: Option<f64>, keep_pause: bool, cx: &mut Context<Self>) -> bool {
+        let (Some(info), Some(id)) = (self.streams.clone(), self.video.as_ref().map(|v| v.id.clone())) else { return false };
+        let Some(class) = streams::missing_class(&info, self.quality).filter(|_| !self.audio_only) else { return false };
+        self.loading = true;
+        self.opening += 1;
+        let (serial, opening) = (self.load_serial, self.opening);
+        cx.spawn(async move |this, cx| {
+            let res = blocking(move || streams::streams_with(&id, class)).await;
+            let _ = this.update(cx, |p, cx| {
+                if p.load_serial != serial || p.opening != opening {
+                    return;
+                }
+                let mut next = match res {
+                    Ok(found) => found,
+                    Err(e) => {
+                        eprintln!("[streams] no {class}p streams: {e:#}");
+                        // not asked for again; the best of the others plays
+                        let next = crate::api::types::StreamInfo { taller: Vec::new(), ..(*info).clone() };
+                        toast(cx, tf!("YouTube doesn't give out this video in {0}p right now. Playing in {1}p", class, streams::best_class(&next, p.quality)));
+                        next
+                    }
+                };
+                if next.captions.is_empty() || !info.captions.is_empty() {
+                    // the same list, so that the chosen captions stay chosen
+                    next.captions = info.captions.clone();
+                    next.default_caption_index = info.default_caption_index;
+                }
+                next.storyboard = next.storyboard.or_else(|| info.storyboard.clone());
+                p.streams = Some(Arc::new(next));
+                p.streams_fetched_at = Some(Instant::now());
+                // where it is by now, if it went on playing meanwhile
+                p.load_current(start, keep_pause, cx);
+            });
+        })
+        .detach();
+        cx.notify();
+        true
     }
 
     /// Counts the pictures left out, and steps down when that goes on.
@@ -2269,6 +2341,7 @@ impl Player {
             return;
         }
         let Some(q) = super::smooth::lower(&self.available_qualities(), self.current_height()) else { return };
+        self.lowered_from.get_or_insert(self.quality);
         self.quality = q;
         let t = self.time;
         self.load_current(Some(t), true, cx);
@@ -3691,6 +3764,18 @@ fn premature_eof(position: f64, duration: f64) -> bool {
         && duration - position > (duration * 0.02).clamp(1.0, 2.0)
 }
 
+/// The quality last picked in a player while "Remember last quality" was on.
+const PICKED: &str = "quality_picked";
+
+/// What the next video starts with, and whether that was picked and so is never lowered.
+/// `lowered_from` is what the last video had before it was lowered, `known` the default the
+/// player took over before, and `picked` what was picked to be remembered.
+fn next_quality(now: u32, lowered_from: Option<u32>, known: u32, s: &store::Settings, picked: Option<u32>) -> (u32, bool) {
+    // a new default from the settings counts at once
+    let q = if s.default_quality != known { s.default_quality } else { lowered_from.unwrap_or(now) };
+    (q, s.remember_quality && q > 0 && picked == Some(q))
+}
+
 /// Formats the quality menu can offer: adaptive video when the response has
 /// it, otherwise the muxed ones (yt-dlp or a response with no video-only
 /// tracks). Mixed lists stay on the adaptive formats, which is what playback
@@ -3709,13 +3794,18 @@ fn quality_options(info: &StreamInfo) -> Vec<(u32, f64)> {
             None => options.push((class, f.fps as f64)),
         }
     }
+    for (class, fps) in &info.taller {
+        if !options.iter().any(|(q, _)| q == class) {
+            options.push((*class, *fps as f64));
+        }
+    }
     options.sort_unstable_by(|a, b| b.0.cmp(&a.0));
     options
 }
 
 #[cfg(test)]
 mod quality_options_tests {
-    use super::{quality_formats, quality_options};
+    use super::{next_quality, quality_formats, quality_options};
     use crate::api::types::{StreamFormat, StreamInfo};
 
     fn fmt(height: u32, fps: u32) -> StreamFormat {
@@ -3740,6 +3830,27 @@ mod quality_options_tests {
         assert_eq!(quality_formats(&info).len(), 3);
         assert_eq!(quality_formats(&info)[0].height, 720);
         assert_eq!(quality_options(&info), vec![(1080, 60.0), (720, 30.0)]);
+    }
+
+    #[test]
+    fn eight_k_is_in_the_menu_even_when_the_manifest_leaves_it_out() {
+        let info = StreamInfo { video: vec![fmt(2160, 60), fmt(1080, 30)], taller: vec![(4320, 60)], hls_only: true, ..Default::default() };
+        assert_eq!(quality_options(&info), vec![(4320, 60.0), (2160, 60.0), (1080, 30.0)]);
+    }
+
+    #[test]
+    fn a_picked_quality_goes_on_to_the_next_video() {
+        let s = |default_quality, remember_quality| crate::store::Settings { default_quality, remember_quality, ..Default::default() };
+        // remembered: it stays, and nothing lowers it
+        assert_eq!(next_quality(2160, None, 2160, &s(2160, true), Some(2160)), (2160, true));
+        // the default from the settings isn't a pick
+        assert_eq!(next_quality(1080, None, 1080, &s(1080, true), None), (1080, false));
+        // picked for now only: kept while the app is open
+        assert_eq!(next_quality(1440, None, 1080, &s(1080, false), None), (1440, false));
+        // lowered for the last video alone
+        assert_eq!(next_quality(720, Some(2160), 2160, &s(2160, false), None), (2160, false));
+        // another default was chosen in the settings meanwhile
+        assert_eq!(next_quality(1080, None, 1080, &s(4320, false), None), (4320, false));
     }
 
     #[test]

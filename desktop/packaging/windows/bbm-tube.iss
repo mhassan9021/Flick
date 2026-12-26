@@ -29,7 +29,8 @@ WizardStyle=modern
 WizardSmallImageFile=small.bmp
 Compression=lzma2/ultra64
 SolidCompression=yes
-CloseApplications=yes
+; the copy that finishes an update has no window that could be asked to close
+CloseApplications=force
 RestartApplications=yes
 OutputBaseFilename=BBM-Tube-Setup-{#Version}
 LicenseFile=..\..\LICENSE

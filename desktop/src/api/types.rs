@@ -319,6 +319,9 @@ pub struct StreamInfo {
     /// Play `hls_url` (through the proxy); `video` then only lists the HLS
     /// variants so the quality menu has something to offer.
     pub hls_only: bool,
+    /// Qualities YouTube has for the video that this set of streams leaves out, with their
+    /// frame rates: 8K isn't in an HLS manifest. They come from another client when picked.
+    pub taller: Vec<(u32, u32)>,
     pub endscreen: Vec<EndScreenElement>,
 }
 

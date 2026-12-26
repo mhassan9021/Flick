@@ -141,10 +141,10 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .absolute()
-            .bottom_1()
-            .right_1()
-            .px_1()
-            .rounded_sm()
+            .bottom(px(7.))
+            .right(px(7.))
+            .px_1p5()
+            .rounded(px(6.))
             .bg(bg)
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
@@ -170,14 +170,17 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
     let radius = radius * thumbnail_corner_scale();
     // small ones in side lists are sharp enough as they are
     let url = if w >= px(240.) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
-    div()
+    let art = div()
+        .id("art")
         .relative()
-        .w(w)
-        .h(h)
-        .flex_none()
+        .size_full()
         .rounded(radius)
         .overflow_hidden()
         .bg(p.surface)
+        // a little off the page under the pointer, and back down while it is pressed. It moves
+        // itself alone: what stands around it stays where it is
+        .group_hover("card", move |s| s.top(px(-2.)).shadow(p.lift()))
+        .group_active("card", |s| s.top(px(0.)).shadow(vec![]))
         // the card's ratio: otherwise the image's own (4:3 for letterboxed
         // sddefault/hqdefault) wins over the size, the image ends up taller than
         // the card and shows top-aligned with the bottom cut off
@@ -195,9 +198,7 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         .child(crate::player::preview::slot_marker(&v.id, cx))
         // Paint the edge over the picture, behind badges. Absolute placement keeps
         // the decoded image, preview bounds and scroll layout unchanged.
-        .child(div().id("video-rim").absolute().inset_0().rounded(radius)
-            .border_1().border_color(p.border).shadow(p.relief(false))
-            .group_hover("card", move |s| s.border_color(p.tint).shadow(p.relief(true))))
+        .child(liquid::rim(radius, Some("card".into()), cx))
         .children(badge(v, cx))
         .when_some(progress.filter(|p| *p > 0.01), |d, pr| {
             d.child(
@@ -205,16 +206,17 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
                 // stops short of them
                 div()
                     .absolute()
-                    .bottom_0()
-                    .left(radius * 0.5)
-                    .right(radius * 0.5)
-                    .h(px(4.))
+                    .bottom(px(2.))
+                    .left(radius * 0.6)
+                    .right(radius * 0.6)
+                    .h(px(3.))
                     .rounded_full()
                     .overflow_hidden()
                     .bg(hsla(0., 0., 0.6, 0.6))
                     .child(div().h_full().w(relative(pr)).rounded_full().bg(p.accent)),
             )
-        })
+        });
+    div().w(w).h(h).flex_none().child(art)
 }
 
 pub fn video_menu_items(v: &VideoItem) -> Vec<MenuItem> {
@@ -1029,7 +1031,7 @@ pub fn subscribe_button(id: SharedString, c: &ChannelItem, subscribed: bool, cx:
                 bell.with_transformation(Transformation::rotate(radians(swing)))
             })
             .into_any_element(),
-        None => woven("bells", rems(1.)).into_any_element(),
+        None => bell.into_any_element(),
     };
     div()
         .id(id)
@@ -1043,22 +1045,20 @@ pub fn subscribe_button(id: SharedString, c: &ChannelItem, subscribed: bool, cx:
         .cursor_pointer()
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
-        .shadow(p.relief(false))
         .when(subscribed, move |d| {
-            d.bg(p.chip)
+            p.cut(d)
                 .text_color(p.text)
                 .pr_3()
-                .hover(move |s| s.bg(p.hover).shadow(p.relief(true)))
-                .active(move |s| s.bg(p.pressed()).shadow(p.engraved()))
+                .hover(move |s| p.cut_lit(s))
+                .active(move |s| p.cut_in(s))
                 .child(bell)
                 .child(t("Subscribed"))
                 .child(icon("chevron-down").size_4().text_color(p.text))
         })
         .when(!subscribed, |d| {
-            d.bg(p.chip_active_bg)
-                .text_color(p.chip_active_fg)
-                .hover(|s| s.opacity(0.85))
-                .active(|s| s.opacity(0.7))
+            p.cut_solid(d, false)
+                .hover(move |s| p.cut_solid(s, true))
+                .active(move |s| s.shadow(p.engraved()).opacity(0.85))
                 .child(t("Subscribe"))
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1181,25 +1181,26 @@ pub fn playlist_thumb(thumb: Option<String>, count: Option<String>, w: Pixels, h
         )
         .child(
             div()
+                .id("art")
                 .relative()
                 .size_full()
                 .rounded(radius)
                 .overflow_hidden()
                 .bg(p.surface)
+                .group_hover("card", move |s| s.top(px(-2.)).shadow(p.lift()))
+                .group_active("card", |s| s.top(px(0.)).shadow(vec![]))
                 .when_some(thumb, |d, t| d.child(img(SharedString::from(t)).lazy().size_full().rounded(radius).object_fit(ObjectFit::Cover)))
-                .child(div().id("playlist-rim").absolute().inset_0().rounded(radius)
-                    .border_1().border_color(p.border).shadow(p.relief(false))
-                    .group_hover("card", move |s| s.border_color(p.tint).shadow(p.relief(true))))
+                .child(liquid::rim(radius, Some("card".into()), cx))
                 .child(
                     div()
                         .absolute()
-                        .bottom_1()
-                        .right_1()
+                        .bottom(px(7.))
+                        .right(px(7.))
                         .flex()
                         .items_center()
                         .gap_1()
-                        .px_1()
-                        .rounded_sm()
+                        .px_1p5()
+                        .rounded(px(6.))
                         .bg(hsla(0., 0., 0., 0.8))
                         .text_xs()
                         .text_color(white())

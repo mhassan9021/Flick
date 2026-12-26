@@ -23,6 +23,13 @@ const NEWS: i64 = 48 * 3600;
 const LATE: i64 = 3 * 3600;
 /// This many new videos get a pop-up each; more share one.
 const ONE_BY_ONE: usize = 2;
+/// Channels asked at the same time. One after another, a long list would take longer than the pause
+/// between two looks.
+const SIDE_BY_SIDE: usize = 8;
+/// The longer the list of channels, the longer the pause: a minute more for this many.
+const CHANNELS_PER_MINUTE: usize = 60;
+/// How often the clock is looked at.
+const TICK: u64 = 20;
 const CHECKED_AT: &str = "notices_checked_at";
 const LINK: &str = "bbm-tube://notice/";
 
@@ -76,6 +83,8 @@ pub struct Notices {
 }
 impl Global for Notices {}
 
+/// Wakes the loop before its next tick.
+static WAKE: OnceLock<futures::channel::mpsc::UnboundedSender<()>> = OnceLock::new();
 static PENDING: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static SIGNAL: OnceLock<futures::channel::mpsc::UnboundedSender<()>> = OnceLock::new();
 
@@ -207,6 +216,26 @@ fn note(conn: &mut Connection, channel: &str, list: &[VideoItem], now: i64, s: &
     Ok(news)
 }
 
+/// Seconds between two looks at every channel, for the chosen pace and the number of channels.
+fn pause_between(minutes: u32, channels: usize) -> i64 {
+    (minutes.max(1) as i64 + (channels / CHANNELS_PER_MINUTE) as i64) * 60
+}
+
+/// Whether it is time to look. `opened`: the window has just come to the front, and someone wants to
+/// see what is new now, so a minute after the last look is enough.
+fn is_due(last: i64, now: i64, minutes: u32, channels: usize, opened: bool) -> bool {
+    let pause = if opened { pause_between(1, channels).min(pause_between(minutes, channels)) } else { pause_between(minutes, channels) };
+    // a clock that was set back doesn't stop the checks
+    now - last >= pause || last > now
+}
+
+/// The window came to the front: looks again unless that was just done.
+pub fn window_opened() {
+    if let Some(tx) = WAKE.get() {
+        let _ = tx.unbounded_send(());
+    }
+}
+
 /// Takes in a channel's newest videos, from any thread. [`flush`] announces what was new.
 pub fn note_channel(channel: &str, list: &[VideoItem]) {
     // a private window leaves no traces; what is new is still new afterwards
@@ -215,7 +244,9 @@ pub fn note_channel(channel: &str, list: &[VideoItem]) {
     }
     let s = store::settings_snapshot();
     if let Ok(news) = note(&mut store::db().lock(), channel, list, json::now(), &s) {
+        let found: Vec<VideoItem> = list.iter().filter(|v| news.iter().any(|n| n.target == v.id)).cloned().collect();
         PENDING.lock().extend(news);
+        crate::feed::add_fresh(found);
     }
 }
 
@@ -237,11 +268,11 @@ fn check_videos() -> bool {
     let subs = store::subscriptions();
     let (next, good, bad) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|scope| {
-        for _ in 0..4.min(subs.len()) {
+        for _ in 0..SIDE_BY_SIDE.min(subs.len()) {
             scope.spawn(|| {
                 while let Some(sub) = subs.get(next.fetch_add(1, Ordering::SeqCst)) {
                     // no connection: the rest would only fail as well
-                    if good.load(Ordering::SeqCst) == 0 && bad.load(Ordering::SeqCst) >= 4 {
+                    if good.load(Ordering::SeqCst) == 0 && bad.load(Ordering::SeqCst) >= SIDE_BY_SIDE {
                         return;
                     }
                     let list = services::channel_rss(&sub.channel_id).map(|r| r.1).ok().filter(|l| !l.is_empty()).or_else(|| {
@@ -418,6 +449,10 @@ pub fn test(cx: &mut App) {
 
 fn announce(news: Vec<Notice>, cx: &mut App) {
     reload(cx);
+    if !news.is_empty() {
+        // an open Subscriptions page has them too
+        cx.refresh_windows();
+    }
     // the bell is in view: a number on it is enough
     if news.is_empty() || cx.active_window().is_some() {
         return;
@@ -477,20 +512,24 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+    let (tx, mut woken) = futures::channel::mpsc::unbounded();
+    let _ = WAKE.set(tx);
     cx.spawn(async move |cx| {
+        use futures::{FutureExt, StreamExt};
         // the first page comes first
-        cx.background_executor().timer(std::time::Duration::from_secs(25)).await;
+        cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+        let mut opened = false;
         let mut updates_at = json::now();
         let mut wait_until = 0;
         loop {
             let s = store::settings_snapshot();
             let now = json::now();
             let last = store::kv_get(CHECKED_AT).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-            // a clock that was set back doesn't stop the checks
-            let due = now - last >= s.notify_every as i64 * 60 || last > now;
+            let due = is_due(last, now, s.notify_every, store::subscriptions().len(), opened);
             if Kind::Video.wanted(&s) && due && now >= wait_until && !crate::incognito::active() {
                 if crate::ui::blocking(check_videos).await {
-                    checked_now();
+                    // from when it began, so the pace is the one that was chosen
+                    store::kv_set(CHECKED_AT, &now.to_string());
                 } else {
                     wait_until = now + 5 * 60;
                 }
@@ -499,7 +538,13 @@ pub fn init(cx: &mut App) {
                 updates_at = now;
                 cx.update(crate::updater::check_quietly);
             }
-            cx.background_executor().timer(std::time::Duration::from_secs(60)).await;
+            let mut tick = cx.background_executor().timer(std::time::Duration::from_secs(TICK)).fuse();
+            opened = futures::select_biased! {
+                woken = woken.next() => woken.is_some(),
+                _ = tick => false,
+            };
+            // brought to the front several times meanwhile: that is one look
+            while woken.next().now_or_never().flatten().is_some() {}
         }
     })
     .detach();
@@ -525,6 +570,26 @@ mod tests {
 
     fn keys(n: &[Notice]) -> Vec<&str> {
         n.iter().map(|n| n.key.as_str()).collect()
+    }
+
+    #[test]
+    fn the_pause_grows_with_the_number_of_channels() {
+        assert_eq!(pause_between(2, 0), 120);
+        assert_eq!(pause_between(2, 59), 120);
+        assert_eq!(pause_between(2, 60), 180);
+        assert_eq!(pause_between(2, 600), 12 * 60);
+        assert_eq!(pause_between(60, 10), 3600);
+        assert_eq!(pause_between(0, 0), 60);
+    }
+
+    #[test]
+    fn opening_the_window_looks_sooner_but_not_all_the_time() {
+        assert!(!is_due(NOW - 119, NOW, 2, 10, false) && is_due(NOW - 120, NOW, 2, 10, false));
+        assert!(!is_due(NOW - 59, NOW, 60, 10, true) && is_due(NOW - 60, NOW, 60, 10, true));
+        // a long list isn't asked every minute by going back and forth between windows
+        assert!(!is_due(NOW - 300, NOW, 2, 600, true));
+        // never looked before, and a clock that was set back
+        assert!(is_due(0, NOW, 180, 600, false) && is_due(NOW + 500, NOW, 180, 10, false));
     }
 
     #[test]

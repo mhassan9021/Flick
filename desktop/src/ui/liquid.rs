@@ -85,6 +85,11 @@ fn edge(color: Hsla, x: f32, y: f32) -> BoxShadow {
 const PILL_LOW: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
 pub(super) const PILL_TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.07, a: 1. };
 
+/// A line all around, `width` from the outside inwards.
+fn ring(color: Hsla, width: f32) -> BoxShadow {
+    BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(width), inset: true }
+}
+
 fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
     BoxShadow { color, offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
 }
@@ -107,15 +112,81 @@ impl Pal {
         all
     }
 
-    // Tiny inset edges instead of blur or scaling on every tile.
-    pub(super) fn relief(&self, highlighted: bool) -> Vec<BoxShadow> {
-        let glint = if highlighted { 0.55 } else if self.dark { 0.20 } else { 0.46 };
-        let low = if highlighted { 0.32 } else { 0.15 };
-        vec![edge(white().opacity(glint), 0., 1.), edge(black().opacity(low), 0., -1.)]
+    /// A button cut from thick glass: light from above on its body, a bright upper edge, a dark
+    /// lower one, a fine groove inside the rim, and a small shadow on the page.
+    pub fn cut<E: Styled>(&self, d: E) -> E {
+        let [top, low] = self.cut_body();
+        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).shadow(self.cut_edges(false))
     }
 
+    /// The same under the pointer: more light on it.
+    pub(super) fn cut_lit<E: Styled>(&self, d: E) -> E {
+        let [top, _] = self.cut_body();
+        let glow = if self.light > 0. { self.hover } else { over(self.accent.opacity(0.06), self.hover) };
+        d.bg(linear_gradient(180., linear_color_stop(if self.dark { glow } else { top }, 0.), linear_color_stop(glow, 1.))).shadow(self.cut_edges(true))
+    }
+
+    /// The same while it is held down: pressed into the page, dark where the light no longer reaches.
+    pub(super) fn cut_in<E: Styled>(&self, d: E) -> E {
+        let (deep, shallow) = if self.dark { (0.42, 0.12) } else { (0.13, 0.05) };
+        d.bg(linear_gradient(180., linear_color_stop(black().opacity(deep), 0.), linear_color_stop(black().opacity(shallow), 1.))).shadow(self.engraved())
+    }
+
+    fn cut_body(&self) -> [Hsla; 2] {
+        match (self.light > 0., self.dark) {
+            (true, true) => [hsla(0., 0., 1., 0.145), hsla(0., 0., 1., 0.05)],
+            (true, false) => [white().opacity(0.96), hsla(0.65, 0.12, 0.93, 0.80)],
+            (false, true) => [over(white().opacity(0.055), self.chip), over(black().opacity(0.20), self.chip)],
+            (false, false) => [white(), over(black().opacity(0.025), self.chip)],
+        }
+    }
+
+    fn cut_edges(&self, lit: bool) -> Vec<BoxShadow> {
+        let (up, down, groove, rim, below) = if self.dark {
+            (if lit { 0.50 } else { 0.30 }, 0.42, 0.16, if lit { 0.13 } else { 0.08 }, 0.34)
+        } else {
+            (1., if lit { 0.22 } else { 0.15 }, 0.025, if lit { 0.12 } else { 0.075 }, 0.13)
+        };
+        vec![
+            soft(black().opacity(below), 2., 5., -1.),
+            ring(black().opacity(groove), 2.),
+            ring(self.ink().opacity(rim), 1.),
+            edge(black().opacity(down), 0., -1.),
+            edge(white().opacity(up), 0., 1.),
+        ]
+    }
+
+    /// The solid button of its row, such as Subscribe: the same cut in the page's strongest colour.
+    pub(super) fn cut_solid<E: Styled>(&self, d: E, lit: bool) -> E {
+        let [top, low] = self.solid_body(lit);
+        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).text_color(self.chip_active_fg).shadow(vec![
+            soft(black().opacity(if self.dark { 0.38 } else { 0.24 }), 2., 6., -1.),
+            edge(black().opacity(if self.dark { 0.30 } else { 0.55 }), 0., -1.),
+            edge(white().opacity(if self.dark { 1. } else { 0.34 }), 0., 1.),
+        ])
+    }
+
+    fn solid_body(&self, lit: bool) -> [Hsla; 2] {
+        if self.dark {
+            [white(), hsla(0.64, 0.10, if lit { 0.93 } else { 0.85 }, 1.)]
+        } else {
+            [hsla(0., 0., if lit { 0.30 } else { 0.22 }, 1.), hsla(0., 0., if lit { 0.12 } else { 0.05 }, 1.)]
+        }
+    }
+
+    /// The light on something pressed in: a shadow under its upper edge, a glint on the lower one.
     pub(super) fn engraved(&self) -> Vec<BoxShadow> {
-        vec![edge(black().opacity(0.26), 0., 1.), edge(white().opacity(0.24), 0., -1.)]
+        let (shade, glint) = if self.dark { (0.55, 0.20) } else { (0.24, 0.95) };
+        vec![
+            BoxShadow { color: black().opacity(shade), offset: point(px(0.), px(2.)), blur_radius: px(4.), spread_radius: px(0.), inset: true },
+            edge(white().opacity(glint), 0., -1.),
+        ]
+    }
+
+    /// The shadow of a picture that is lifted a little off the page, under the pointer only.
+    pub(super) fn lift(&self) -> Vec<BoxShadow> {
+        let k = if self.dark { 0.55 } else { 0.26 };
+        vec![soft(black().opacity(k), 9., 20., -7.), soft(self.accent.opacity(if self.dark { 0.20 } else { 0.14 }), 3., 14., -4.)]
     }
 
     /// The light along the upper edge of a chip or button.
@@ -192,7 +263,7 @@ impl Pal {
 
     /// The main button of a dialog or card.
     pub fn filled<E: Styled>(&self, d: E) -> E {
-        d.bg(self.sheen()).text_color(self.on_accent).shadow(vec![edge(white().opacity(0.35), 0., 1.), soft(self.accent.opacity(0.28), 3., 12., -2.)])
+        d.bg(self.sheen()).text_color(self.on_accent).shadow(vec![edge(black().opacity(0.20), 0., -1.), edge(white().opacity(0.42), 0., 1.), soft(self.accent.opacity(0.28), 3., 12., -2.)])
     }
 
     /// A field one can write in, set into the glass.
@@ -250,6 +321,31 @@ impl Pal {
 /// `c`, moved until `text` can be read on it.
 fn readable_under(c: Hsla, text: Hsla, towards: Hsla) -> Hsla {
     readable(c, &[text], towards)
+}
+
+/// The polished edge of a picture: bright above, dark below. It lies over the picture and takes no
+/// room. In a `group` it is brighter, in the accent, while the pointer is on the card, and turns
+/// into an engraved one while the card is held down. Nothing here is blurred or animated, so a page
+/// full of them costs no more to scroll than plain borders.
+pub fn rim(radius: impl Into<AbsoluteLength>, group: Option<SharedString>, cx: &App) -> Stateful<Div> {
+    let p = pal(cx);
+    let edges = |up: f32, down: f32| vec![edge(black().opacity(down), 0., -1.), edge(white().opacity(up), 0., 1.)];
+    let d = div()
+        .id("rim")
+        .absolute()
+        .inset_0()
+        .rounded(radius.into())
+        .border_1()
+        .border_color(if p.dark { white().opacity(0.10) } else { black().opacity(0.07) })
+        .shadow(edges(if p.dark { 0.30 } else { 0.62 }, 0.34));
+    match group {
+        None => d,
+        Some(group) => {
+            let sheen = linear_gradient(180., linear_color_stop(white().opacity(0.13), 0.), linear_color_stop(white().opacity(0.), 0.42));
+            d.group_hover(group.clone(), move |s| s.border_color(p.accent.opacity(0.75)).bg(sheen).shadow(edges(0.85, 0.45)))
+                .group_active(group, move |s| s.border_color(p.accent.opacity(0.55)).bg(black().opacity(0.16)).shadow(p.engraved()))
+        }
+    }
 }
 
 /// The line icon for a place or a page of the settings. One calm style for all of them.
@@ -390,6 +486,20 @@ mod tests {
             for i in 0..=10 {
                 let g = over(p.fill2.opacity(i as f32 / 10.), p.fill);
                 assert!(contrast(p.on_accent, g) >= 4.5, "{i}: {} ({name})", contrast(p.on_accent, g));
+            }
+        });
+    }
+
+    #[test]
+    fn buttons_of_cut_glass_stay_readable() {
+        every_look(|p, name| {
+            for g in p.grounds().into_iter().take(if p.light > 0. { 3 } else { 1 }) {
+                for body in p.cut_body() {
+                    assert!(contrast(p.text, over(body, g)) >= 4.5, "cut on {g:?}: {} ({name})", contrast(p.text, over(body, g)));
+                }
+            }
+            for body in [true, false].into_iter().flat_map(|lit| p.solid_body(lit)) {
+                assert!(contrast(p.chip_active_fg, body) >= 4.5, "solid ({name})");
             }
         });
     }

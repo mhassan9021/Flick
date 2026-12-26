@@ -356,15 +356,16 @@ impl Render for PreviewView {
         let el = div().id("preview").group("preview").relative().size_full().rounded(radius).overflow_hidden().when_some(frame, |d, f| {
             d.bg(black())
                 .child(img(ImageSource::Render(f)).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+                .child(div().absolute().inset_0().rounded(radius).border_1().border_color(accent.opacity(0.75)))
                 // time left, bottom right (like the duration badge it covers)
                 .when(dur > 0.0, |d| {
                     d.child(
                         div()
                             .absolute()
-                            .right(px(8.))
-                            .bottom(px(14.))
-                            .px_1()
-                            .rounded_sm()
+                            .right(px(7.))
+                            .bottom(px(12.))
+                            .px_1p5()
+                            .rounded(px(6.))
                             .bg(hsla(0., 0., 0., 0.75))
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
@@ -378,10 +379,11 @@ impl Render for PreviewView {
                         div()
                             .id("preview-seek")
                             .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
-                            .h(px(14.))
+                            // clear of the round corners
+                            .left(radius * 0.6)
+                            .right(radius * 0.6)
+                            .bottom(px(2.))
+                            .h(px(12.))
                             .flex()
                             .items_end()
                             .cursor_pointer()
@@ -408,10 +410,11 @@ impl Render for PreviewView {
                             .child(
                                 div()
                                     .w_full()
-                                    .h(px(if scrubbing { 6. } else { 4. }))
-                                    .group_hover("preview-seek-g", |s| s.h(px(6.)))
+                                    .h(px(if scrubbing { 5. } else { 3. }))
+                                    .rounded_full()
+                                    .group_hover("preview-seek-g", |s| s.h(px(5.)))
                                     .bg(hsla(0., 0., 1., 0.35))
-                                    .child(div().h_full().w(relative(frac)).bg(accent)),
+                                    .child(div().h_full().w(relative(frac)).rounded_full().bg(accent)),
                             )
                             .group("preview-seek-g"),
                     )

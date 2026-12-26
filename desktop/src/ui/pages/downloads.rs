@@ -225,10 +225,13 @@ fn job_card(j: &Job, cx: &App) -> Div {
                 .flex_none()
                 .w(px(144.))
                 .h(px(81.))
+                .relative()
+                .group("card")
                 .overflow_hidden()
                 .cursor_pointer()
                 .on_click(move |_, window, cx| play(&vid, window, cx))
-                .child(img(SharedString::from(j.video.thumbnail.clone())).size_full().aspect_ratio(16. / 9.).rounded(radius).object_fit(ObjectFit::Cover)),
+                .child(img(SharedString::from(j.video.thumbnail.clone())).size_full().aspect_ratio(16. / 9.).rounded(radius).object_fit(ObjectFit::Cover))
+                .child(liquid::rim(radius, Some("card".into()), cx)),
         )
         .child(
             div()

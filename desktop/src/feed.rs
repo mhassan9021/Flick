@@ -4,7 +4,7 @@ use crate::api::{innertube, services};
 use crate::store::{self, Subscription};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 pub const VIDEOS_TAB: &str = "EgZ2aWRlb3PyBgQKAjoA";
 pub const SHORTS_TAB: &str = "EgZzaG9ydHPyBgUKA5oBAA==";
@@ -60,6 +60,68 @@ fn note_newest(videos: &[VideoItem]) -> bool {
         changed |= known.insert(id, at) != Some(at);
     }
     changed
+}
+
+/// New videos that a look for alerts found, in the order they came in, with a running number each:
+/// an open Subscriptions page takes in what it hasn't had yet.
+static FRESH: parking_lot::Mutex<(u64, Vec<(u64, VideoItem)>)> = parking_lot::Mutex::new((0, Vec::new()));
+static FRESH_AT: AtomicU64 = AtomicU64::new(0);
+
+/// A new video belongs in the feed at once, not only after the next full refresh.
+pub fn add_fresh(videos: Vec<VideoItem>) {
+    if videos.is_empty() {
+        return;
+    }
+    let subs: HashMap<String, Option<String>> = store::subscriptions().into_iter().map(|s| (s.channel_id, s.avatar)).collect();
+    let mut changed = false;
+    let mut by_channel: HashMap<String, Vec<VideoItem>> = HashMap::new();
+    let mut fresh = FRESH.lock();
+    for mut v in videos {
+        if fresh.1.iter().any(|(_, known)| known.id == v.id) {
+            continue;
+        }
+        if let Some((id, avatar)) = v.channel_id.as_ref().and_then(|id| subs.get_key_value(id)) {
+            if v.channel_avatar.is_none() {
+                v.channel_avatar = avatar.clone();
+            }
+            by_channel.entry(id.clone()).or_default().push(v.clone());
+        }
+        fresh.0 += 1;
+        let number = fresh.0;
+        fresh.1.push((number, v));
+    }
+    let extra = fresh.1.len().saturating_sub(200);
+    fresh.1.drain(..extra);
+    FRESH_AT.store(fresh.0, Ordering::SeqCst);
+    drop(fresh);
+    for (id, list) in by_channel {
+        store::feed_cache_add(&id, &list);
+        let at = list.iter().filter_map(|v| v.published_ts).max().unwrap_or(0);
+        let mut known = NEWEST.lock();
+        let newest = known.get_or_insert_default().entry(id).or_insert(0);
+        changed |= at > *newest;
+        *newest = at.max(*newest);
+    }
+    if changed {
+        store::bump_generation();
+    }
+}
+
+/// What came in after number `seen`, and the number to ask with next time.
+pub fn fresh_since(seen: u64) -> Option<(u64, Vec<VideoItem>)> {
+    let last = FRESH_AT.load(Ordering::SeqCst);
+    (last > seen).then(|| (last, FRESH.lock().1.iter().filter(|(n, _)| *n > seen).map(|(_, v)| v.clone()).collect()))
+}
+
+/// `list` with the new videos in their places, or None when it has them all.
+pub fn with_fresh(list: &[VideoItem], fresh: &[VideoItem], wanted: impl Fn(&VideoItem) -> bool) -> Option<Vec<VideoItem>> {
+    let mut more: Vec<VideoItem> = fresh.iter().filter(|v| wanted(v) && !list.iter().any(|known| known.id == v.id)).cloned().collect();
+    if more.is_empty() {
+        return None;
+    }
+    more.extend_from_slice(list);
+    sort_feed(&mut more);
+    Some(more)
 }
 
 fn fetch_channel(sub: &Subscription, full: bool, shorts: bool, live: bool) -> Option<Vec<VideoItem>> {
@@ -211,4 +273,35 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     let filter = channel_filter.as_deref();
     let (feed, _) = cached_feed(filter);
     (feed, failed.load(Ordering::SeqCst))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(id: &str, at: i64) -> VideoItem {
+        VideoItem { id: id.into(), published_ts: Some(at), channel_id: Some(format!("of-{id}")), ..Default::default() }
+    }
+
+    #[test]
+    fn a_new_video_takes_its_place_in_the_feed_once() {
+        let list = [video("b", 20), video("a", 10)];
+        let ids = |l: Vec<VideoItem>| l.into_iter().map(|v| v.id).collect::<Vec<_>>();
+        let got = with_fresh(&list, &[video("n", 30), video("m", 15), video("a", 10)], |_| true).unwrap();
+        assert_eq!(ids(got.clone()), ["n", "b", "m", "a"]);
+        assert!(with_fresh(&got, &[video("n", 30)], |_| true).is_none());
+        // a channel that this list isn't about
+        assert!(with_fresh(&list, &[video("n", 30)], |v| v.channel_id.as_deref() == Some("other")).is_none());
+    }
+
+    #[test]
+    fn an_open_page_asks_only_for_what_came_in_since() {
+        let start = fresh_since(0).map_or(0, |f| f.0);
+        add_fresh(vec![video("fresh-1", 1)]);
+        let (seen, got) = fresh_since(start).unwrap();
+        assert!(got.iter().any(|v| v.id == "fresh-1"));
+        // the same again is no news
+        add_fresh(vec![video("fresh-1", 1)]);
+        assert!(fresh_since(seen).is_none_or(|(_, more)| more.iter().all(|v| v.id != "fresh-1")));
+    }
 }

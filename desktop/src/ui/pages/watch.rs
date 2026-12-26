@@ -41,6 +41,40 @@ pub(crate) struct CommentDraft {
     pub(crate) sending: bool,
 }
 
+/// Loads the next comments and suggestions near the end of the page. More of the page or a scroll
+/// is progress; loads without either are limited, so that pages with nothing to show can't go on
+/// for ever, and a page too short to be scrolled still fills itself.
+#[derive(Default)]
+struct AutoLoad {
+    /// the scroll offset and the page's height when something was last loaded
+    last: Option<(f32, f32)>,
+    idle: u8,
+    measuring: bool,
+}
+
+impl AutoLoad {
+    const MOST_IDLE: u8 = 4;
+
+    /// False once after a load, until its rows have been laid out.
+    fn settled(&mut self, loading: bool) -> bool {
+        loading || !std::mem::take(&mut self.measuring)
+    }
+
+    fn may_go_on(&self, offset: f32, height: f32) -> bool {
+        self.progress(offset, height) || self.idle < Self::MOST_IDLE
+    }
+
+    fn progress(&self, offset: f32, height: f32) -> bool {
+        self.last.is_none_or(|(y, h)| (offset - y).abs() > 80. || height > h + 1.)
+    }
+
+    fn started(&mut self, offset: f32, height: f32) {
+        self.idle = if self.progress(offset, height) { 0 } else { self.idle + 1 };
+        self.last = Some((offset, height));
+        self.measuring = true;
+    }
+}
+
 pub struct WatchPage {
     id: String,
     player: Entity<Player>,
@@ -73,7 +107,7 @@ pub struct WatchPage {
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
     related_more_loading: bool,
     related_pages: u8,
-    last_auto_load_offset: Option<f32>,
+    auto_load: AutoLoad,
     scroll: ScrollHandle,
     local_playlist: Option<(i64, String, Vec<VideoItem>)>,
     /// the queue list; it opens scrolled to the video playing (each video is a
@@ -274,7 +308,7 @@ impl WatchPage {
             replies: HashMap::new(),
             related_more_loading: false,
             related_pages: 0,
-            last_auto_load_offset: None,
+            auto_load: AutoLoad::default(),
             scroll: ScrollHandle::new(),
             local_playlist,
             queue_scroll,
@@ -949,15 +983,13 @@ impl WatchPage {
                             .gap_2()
                             .child(
                                 div()
-                                    .flex()
-                                    .flex_col()
+                                    .relative()
                                     .child(
-                                        div()
+                                        p.cut(div())
                                             .flex()
                                             .items_center()
                                             .h_9()
                                             .rounded_full()
-                                            .bg(p.chip)
                                             .text_sm()
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(p.text)
@@ -973,7 +1005,7 @@ impl WatchPage {
                                                     .rounded_l_full()
                                                     .cursor_pointer()
                                                     .hover(move |st| st.bg(p.hover))
-                                                    .active(move |st| st.bg(p.pressed()))
+                                                    .active(move |st| p.cut_in(st))
                                                     .child(rating_icon(1, rating, self.rating_pop, p.text, px(20.)))
                                                     .child(likes)
                                                     .on_click({
@@ -999,7 +1031,7 @@ impl WatchPage {
                                                     .rounded_r_full()
                                                     .cursor_pointer()
                                                     .hover(move |st| st.bg(p.hover))
-                                                    .active(move |st| st.bg(p.pressed()))
+                                                    .active(move |st| p.cut_in(st))
                                                     .child(rating_icon(-1, rating, self.rating_pop, p.text, px(20.)))
                                                     .when_some(dislikes, |d, t| d.child(t))
                                                     .on_click({
@@ -1014,7 +1046,8 @@ impl WatchPage {
                                             ),
                                     )
                                     .when_some(ratio, |d, r| {
-                                        d.child(div().mx_4().mt_1().h(px(2.)).rounded_full().bg(p.text3).child(div().h_full().w(relative(r)).bg(p.text)))
+                                        // under the button, without moving it out of the row
+                                        d.child(div().absolute().left_4().right_4().bottom(px(-5.)).h(px(2.)).rounded_full().bg(p.text.opacity(0.24)).child(div().h_full().w(relative(r)).rounded_full().bg(p.text)))
                                     }),
                             )
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |ev, window, cx| {
@@ -1125,7 +1158,14 @@ impl WatchPage {
                                 .rounded_lg()
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(p.hover))
-                                .when_some(c.thumbnail.clone(), |d, th| d.child(img(SharedString::from(th)).w(px(152.)).h(px(86.)).rounded(radius)))
+                                .group("chapter")
+                                .when_some(c.thumbnail.clone(), |d, th| {
+                                    d.child(
+                                        div().relative().w(px(152.)).h(px(86.)).mb_1()
+                                            .child(img(SharedString::from(th)).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+                                            .child(crate::ui::liquid::rim(radius, Some("chapter".into()), cx)),
+                                    )
+                                })
                                 .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text).text_ellipsis().line_clamp(2).child(c.title.clone()))
                                 .child(div().text_xs().text_color(p.link).child(crate::api::json::format_duration(t as u64)))
                                 .on_click(move |_, window, cx| {
@@ -1725,7 +1765,14 @@ impl WatchPage {
                     .when(active, |d| d.bg(p.hover))
                     .hover(move |s| s.bg(p.hover))
                     .child(match c.thumbnail.clone() {
-                        Some(th) => img(SharedString::from(th)).w(px(112.)).h(px(63.)).flex_none().rounded(radius).into_any_element(),
+                        Some(th) => div()
+                            .relative()
+                            .w(px(112.))
+                            .h(px(63.))
+                            .flex_none()
+                            .child(img(SharedString::from(th)).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+                            .child(crate::ui::liquid::rim(radius, None, cx))
+                            .into_any_element(),
                         None => div()
                             .w(px(28.))
                             .flex_none()
@@ -2156,6 +2203,7 @@ impl WatchPage {
                 .flex()
                 .items_center()
                 .justify_between()
+                .px_1()
                 .pb_1()
                 .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(translate("Up next")))
                 .child(
@@ -2168,15 +2216,7 @@ impl WatchPage {
                         .text_color(p.text2)
                         .cursor_pointer()
                         .child(translate("Autoplay"))
-                        .child(
-                            div()
-                                .w(px(36.))
-                                .h(px(14.))
-                                .rounded_full()
-                                .bg(if autoplay { p.text2 } else { p.hover })
-                                .relative()
-                                .child(div().absolute().top(px(-3.)).left(if autoplay { px(16.) } else { px(-2.) }).size(px(20.)).rounded_full().bg(if autoplay { p.text } else { p.text3 })),
-                        )
+                        .child(crate::ui::liquid::knob(autoplay, 0.72, cx))
                         .on_click(|_, _, cx| {
                             store::update_settings(|s| s.autoplay_next ^= true);
                             cx.refresh_windows();
@@ -2194,6 +2234,7 @@ impl WatchPage {
                     col = col.child(
                         div()
                             .id(SharedString::from(format!("rp-{}", pl.id)))
+                            .group("card")
                             .flex()
                             .gap_2()
                             .p_1()
@@ -2241,8 +2282,14 @@ impl Render for WatchPage {
         let theater = settings.theater_mode;
         // infinite scroll: comments, then related
         let offset: f32 = self.scroll.offset().y.into();
-        let scrolled_since_load = self.last_auto_load_offset.is_none_or(|y| (offset - y).abs() > 80.0);
-        if scrolled_since_load && near_bottom(&self.scroll, 600.0) {
+        let height: f32 = component::scroll::ScrollbarHandle::content_size(&self.scroll).height.into();
+        let settled = self.auto_load.settled(self.comments_more_loading || self.related_more_loading);
+        if !settled {
+            // what has just come in is measured in this frame
+            let page = cx.entity_id();
+            window.on_next_frame(move |_, cx| cx.notify(page));
+        }
+        if settled && self.auto_load.may_go_on(offset, height) && near_bottom(&self.scroll, 600.0) {
             // folded comments don't load more: Up Next is what's at the bottom then
             let comments_shown = !self.narrow || self.comments_open;
             let mut started = false;
@@ -2262,7 +2309,7 @@ impl Render for WatchPage {
                 cx.defer_in_entity(|this, cx| this.load_more_related(cx));
             }
             if started {
-                self.last_auto_load_offset = Some(offset);
+                self.auto_load.started(offset, height);
             }
         }
         if ui.fullscreen {
@@ -2774,5 +2821,35 @@ mod queue_merge_tests {
                 .collect::<Vec<_>>(),
             vec![&*translate("Copy channel name")],
         );
+    }
+}
+
+#[cfg(test)]
+mod auto_load_tests {
+    use super::AutoLoad;
+
+    #[test]
+    fn a_page_too_short_to_scroll_still_fills_itself() {
+        let mut a = AutoLoad::default();
+        for page in 0..30 {
+            let height = 400. + 20. * page as f32;
+            assert!(a.may_go_on(0., height));
+            a.started(0., height);
+            // the new rows are laid out before it is asked again
+            assert!(a.settled(true) && !a.settled(false) && a.settled(false));
+        }
+    }
+
+    #[test]
+    fn pages_with_nothing_to_show_come_to_an_end() {
+        let mut a = AutoLoad::default();
+        let mut loads = 0;
+        while a.may_go_on(0., 400.) {
+            a.started(0., 400.);
+            loads += 1;
+        }
+        assert_eq!(loads, 1 + AutoLoad::MOST_IDLE as usize);
+        // scrolling asks again
+        assert!(a.may_go_on(-100., 400.));
     }
 }

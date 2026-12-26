@@ -408,6 +408,7 @@ fn hls_client(video_id: &str, c: HlsClient) -> Result<StreamInfo> {
     let mut info = parse_player(&r);
     let hls = info.hls_url.clone().ok_or_else(|| anyhow!("{label}: no HLS manifest"))?;
     // adaptive URLs from this client need a PO token; only the HLS path is usable
+    let listed = std::mem::take(&mut info.video);
     info.audio.clear();
     info.muxed.clear();
     let (video, audio, hls_orig_lang) = match hls_variants(video_id, &hls, !info.is_live) {
@@ -423,8 +424,54 @@ fn hls_client(video_id: &str, c: HlsClient) -> Result<StreamInfo> {
         info.original_language = hls_orig_lang;
     }
     info.hls_only = true;
+    if !info.is_live {
+        info.taller = taller_than(&info.video, &listed);
+    }
     info.source = c.source;
     Ok(info)
+}
+
+/// The qualities in `listed` above everything in `have`, each once with its highest frame rate.
+fn taller_than(have: &[StreamFormat], listed: &[StreamFormat]) -> Vec<(u32, u32)> {
+    let Some(top) = have.iter().map(fmt_class).max() else { return Vec::new() };
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for f in listed.iter().filter(|f| f.height > 0 && fmt_class(f) > top) {
+        match out.iter_mut().find(|(class, _)| *class == fmt_class(f)) {
+            Some((_, fps)) => *fps = f.fps.max(*fps),
+            None => out.push((fmt_class(f), f.fps)),
+        }
+    }
+    out
+}
+
+/// The best quality up to `wanted` (0: any) that these streams really hold.
+pub fn best_class(info: &StreamInfo, wanted: u32) -> u32 {
+    let formats = if info.video.is_empty() { &info.muxed } else { &info.video };
+    formats.iter().map(fmt_class).filter(|c| wanted == 0 || *c <= wanted).max().unwrap_or(0)
+}
+
+/// The quality to fetch from another client for `wanted`: one above all these streams hold.
+pub fn missing_class(info: &StreamInfo, wanted: u32) -> Option<u32> {
+    let best = best_class(info, wanted);
+    info.taller.iter().map(|(class, _)| *class).filter(|c| *c <= wanted && *c > best).max()
+}
+
+/// Streams that hold exactly `class`, for a quality the usual client leaves out.
+pub fn streams_with(video_id: &str, class: u32) -> Result<StreamInfo> {
+    let holds = |i: &StreamInfo| i.video.iter().any(|f| fmt_class(f) == class) && (!i.audio.is_empty() || i.hls_only);
+    let mut last = anyhow!("not offered");
+    let clients: [fn(&str) -> Result<StreamInfo>; 3] = [android_vr, ytdlp_streams, tv];
+    for client in clients {
+        match client(video_id) {
+            Ok(i) if holds(&i) => {
+                cache_put(video_id, &i);
+                return Ok(i);
+            }
+            Ok(_) => {}
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// The variants of an HLS master playlist, as formats for the quality menu,
@@ -1250,11 +1297,21 @@ pub fn hide_window(cmd: &mut Command) {
 
 /// Another way to a video whose streams were refused or cut off: yt-dlp when it is there, else the
 /// built-in clients that hand out other addresses, else yt-dlp after fetching it.
-/// [`tried`] is where the refused streams came from.
-pub fn other_streams(video_id: &str, tried: &str) -> Result<StreamInfo> {
+/// [`tried`] is where the refused streams came from. Streams that stay below the quality `want`
+/// are only taken when nothing else has it (0: whichever answers first).
+pub fn other_streams(video_id: &str, tried: &str, want: u32) -> Result<StreamInfo> {
     let mut errors = Vec::new();
+    let mut lower: Option<StreamInfo> = None;
     let mut attempt = |res: Result<StreamInfo>| match res {
-        Ok(i) if (!i.video.is_empty() || !i.muxed.is_empty() || i.hls_url.is_some()) && first_address(&i) != tried => Some(i),
+        Ok(i) if (!i.video.is_empty() || !i.muxed.is_empty() || i.hls_url.is_some()) && first_address(&i) != tried => {
+            if best_class(&i, want) >= want || missing_class(&i, want) == Some(want) {
+                return Some(i);
+            }
+            if lower.as_ref().is_none_or(|l| best_class(l, want) < best_class(&i, want)) {
+                lower = Some(i);
+            }
+            None
+        }
         Ok(_) => None,
         Err(e) => {
             errors.push(format!("{e:#}"));
@@ -1273,6 +1330,9 @@ pub fn other_streams(video_id: &str, tried: &str) -> Result<StreamInfo> {
         }
     }
     if let Some(i) = attempt(ytdlp_streams(video_id)) {
+        return Ok(i);
+    }
+    if let Some(i) = lower {
         return Ok(i);
     }
     errors.dedup();
@@ -1610,7 +1670,8 @@ pub fn playback_stream<'a>(
     let best_variant = |formats: &'a [StreamFormat]| {
         formats.iter()
             .filter(|f| quality == 0 || fmt_class(f) <= quality)
-            .max_by_key(|f| (prefer_avc && is_avc(&f.codecs), fmt_class(f), f.fps, f.bitrate))
+            // the quality first: H.264 ends at 1080p, and a 4K that was picked stays 4K
+            .max_by_key(|f| (fmt_class(f), prefer_avc && is_avc(&f.codecs), !is_hdr_codecs(&f.codecs), f.fps, f.bitrate))
     };
     let video = if prefer_avc { best_variant(&info.video).or(video) } else { video };
     let video = video.filter(|_| !audio_only);
@@ -1802,6 +1863,75 @@ mod tests {
         });
         let (video, _) = pick_formats(&info, 1080, "av1", None);
         assert_eq!(video.unwrap().codecs, "av01.0.08M.08");
+    }
+
+    /// What Android VR answers for an 8K video: 8K only as AV1 in HDR, H.264 up to 1080p.
+    fn eight_k() -> StreamInfo {
+        let f = |height: u32, codecs: &str| StreamFormat { height, width: height * 16 / 9, fps: 60, codecs: codecs.into(), url: format!("{height} {codecs}"), ..Default::default() };
+        StreamInfo {
+            video: vec![
+                f(4320, "av01.0.17M.10.0.110.09.16.09.0"),
+                f(2160, "vp9"),
+                f(2160, "av01.0.13M.10.0.110.09.16.09.0"),
+                f(1440, "vp9"),
+                f(1080, "avc1.64002A"),
+                f(1080, "vp9"),
+                f(720, "avc1.4D4020"),
+            ],
+            audio: vec![StreamFormat { codecs: "opus".into(), is_audio: true, url: "a".into(), ..Default::default() }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_picked_height_plays_with_every_codec_and_after_a_recovery() {
+        let info = eight_k();
+        let plays = |q: u32, codec: &str, recovering: bool| match playback_stream(&info, q, codec, None, false, recovering) {
+            Some(PlaybackStream::Adaptive(Some(v), Some(_))) => fmt_class(v),
+            _ => 0,
+        };
+        for codec in ["auto", "h264", "vp9", "av1"] {
+            for recovering in [false, true] {
+                for q in [4320, 2160, 1440, 1080, 720] {
+                    assert_eq!(plays(q, codec, recovering), q, "{codec}, recovering {recovering}");
+                }
+                assert_eq!(plays(0, codec, recovering), 4320, "Auto takes the best");
+            }
+        }
+        // not offered: the nearest lower one
+        let mut info = info;
+        info.video.retain(|f| f.height <= 1440);
+        let (v, _) = pick_formats(&info, 2160, "vp9", None);
+        assert_eq!(fmt_class(v.unwrap()), 1440);
+    }
+
+    #[test]
+    fn eight_k_left_out_of_a_manifest_is_still_offered() {
+        let all = eight_k();
+        let mut hls = StreamInfo { hls_only: true, video: all.video.iter().filter(|f| f.height <= 2160).cloned().collect(), ..Default::default() };
+        hls.taller = taller_than(&hls.video, &all.video);
+        assert_eq!(hls.taller, [(4320, 60)]);
+        assert_eq!(missing_class(&hls, 4320), Some(4320));
+        // what the manifest has comes from the manifest
+        for q in [0, 2160, 1080] {
+            assert_eq!(missing_class(&hls, q), None);
+        }
+        assert_eq!((best_class(&hls, 4320), best_class(&hls, 1200), best_class(&all, 0)), (2160, 1080, 4320));
+        assert!(taller_than(&all.video, &all.video).is_empty() && taller_than(&[], &all.video).is_empty());
+    }
+
+    /// The real answers for an 8K video: cargo test live_eight_k -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_eight_k() {
+        let info = streams_with("1La4QzGeaaQ", 4320).unwrap();
+        for q in [4320, 2160, 1440, 1080] {
+            let Some(PlaybackStream::Adaptive(Some(v), Some(_))) = playback_stream(&info, q, "auto", None, false, false) else { panic!("{q}") };
+            let bytes = http::get_bytes(&format!("{}&range=0-1000000", v.url), &[]).unwrap();
+            println!("{q}: {}x{} {} {} bytes", v.width, v.height, v.codecs, bytes.len());
+            assert_eq!(fmt_class(v), q);
+            assert!(bytes.len() > 500_000);
+        }
     }
 }
 

@@ -309,11 +309,11 @@ impl AppView {
             Kind::Download => t("Download finished").to_string(),
             Kind::Update => notify::update_line(&n.text).to_string(),
         };
-        let picture = div().flex_none().w(px(88.)).h(px(50.)).rounded(radius).overflow_hidden().flex().items_center().justify_center();
+        let picture = div().relative().flex_none().w(px(88.)).h(px(50.)).rounded(radius).overflow_hidden().flex().items_center().justify_center();
         let picture = if n.image.is_empty() {
             picture.child(crate::ui::logo(px(40.)))
         } else {
-            picture.bg(p.chip).child(img(n.image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+            picture.bg(p.chip).child(img(n.image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover)).child(liquid::rim(radius, None, cx))
         };
         let group = SharedString::from(format!("notice-{}", n.key));
         let small = |id: String, name: &'static str, tip: &'static str| {

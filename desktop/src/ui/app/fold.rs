@@ -183,6 +183,7 @@ fn video_row(v: &VideoItem, cx: &App) -> AnyElement {
                 .w(rems(4.))
                 .h(rems(2.25))
                 .child(img(SharedString::from(v.thumbnail.clone())).size_full().object_fit(ObjectFit::Cover).rounded(px(7.)))
+                .child(crate::ui::liquid::rim(px(7.), None, cx))
                 .child(
                     div()
                         .absolute()

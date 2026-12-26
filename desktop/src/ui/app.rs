@@ -1947,6 +1947,7 @@ impl AppView {
         subs.push(cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if window.is_window_active() {
                 super::history::refresh_current(cx, false);
+                crate::notify::window_opened();
             } else {
                 this.space_down = false;
                 player(cx).update(cx, |p, cx| {
@@ -3621,7 +3622,7 @@ impl AppView {
                         .rounded(px(14.))
                         .cursor_pointer()
                         .hover(move |s| s.bg(p.hover))
-                        .child(div().w(px(92.)).h(px(52.)).flex_none().rounded(px(10.)).overflow_hidden().bg(p.chip).child(img(v.thumbnail.clone()).size_full().object_fit(ObjectFit::Cover)))
+                        .child(div().relative().w(px(92.)).h(px(52.)).flex_none().rounded(px(10.)).overflow_hidden().bg(p.chip).child(img(v.thumbnail.clone()).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover)).child(liquid::rim(px(10.), None, cx)))
                         .child(
                             div()
                                 .flex()
@@ -3902,7 +3903,9 @@ impl AppView {
                         .rounded(radius)
                         .overflow_hidden()
                         .bg(p.chip)
-                        .child(img(j.video.thumbnail.clone()).size_full().aspect_ratio(72. / 40.).rounded(radius).object_fit(ObjectFit::Cover)),
+                        .relative()
+                        .child(img(j.video.thumbnail.clone()).size_full().aspect_ratio(72. / 40.).rounded(radius).object_fit(ObjectFit::Cover))
+                        .child(liquid::rim(radius, None, cx)),
                 )
                 .child(
                     div()
@@ -4457,8 +4460,8 @@ impl AppView {
                         .flex()
                         .flex_none()
                         .items_center()
-                        .gap_1()
-                        .ml_3()
+                        .gap_1p5()
+                        .mx_3()
                         .cursor_pointer()
                         .on_click(Self::open_route_click(Route::Home, cx))
                         .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))

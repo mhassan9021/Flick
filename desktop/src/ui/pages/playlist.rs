@@ -406,10 +406,12 @@ impl Render for PlaylistPage {
                 div()
                     .w_full()
                     .h(px(176.))
+                    .relative()
                     .rounded(radius)
                     .overflow_hidden()
                     .bg(p.surface)
-                    .when_some(thumb, |d, t| d.child(img(SharedString::from(t)).size_full().rounded(radius).object_fit(ObjectFit::Cover))),
+                    .when_some(thumb, |d, t| d.child(img(SharedString::from(t)).size_full().rounded(radius).object_fit(ObjectFit::Cover)))
+                    .child(crate::ui::liquid::rim(radius, None, cx)),
             )
             .child(
                 selectable_text(
