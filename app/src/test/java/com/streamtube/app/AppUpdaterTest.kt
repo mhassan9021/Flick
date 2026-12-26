@@ -74,6 +74,13 @@ class AppUpdaterTest {
         assertNotNull(check(null, 0, emptySet()))
     }
 
+    /** Android 9 and 10 give no certificate of a file unless the older flag is there as well. */
+    @Test fun asksForCertificatesInTheWayEachAndroidUnderstands() {
+        @Suppress("DEPRECATION") val old = android.content.pm.PackageManager.GET_SIGNATURES
+        for (sdk in 26..37) assertTrue("$sdk", AppUpdater.signerFlags(sdk) and old != 0)
+        for (sdk in 28..37) assertTrue("$sdk", AppUpdater.signerFlags(sdk) and android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES != 0)
+    }
+
     @Test fun readsTheRepositoryHoweverItIsTyped() {
         for (t in listOf("me/tube", " https://github.com/me/tube ", "github.com/me/tube.git", "https://github.com/me/tube/releases")) assertEquals("me/tube", AppUpdater.cleanRepo(t))
         for (t in listOf("", "tube", "https://example.com/me/tube", "me/tu be")) assertNull(t, AppUpdater.cleanRepo(t))

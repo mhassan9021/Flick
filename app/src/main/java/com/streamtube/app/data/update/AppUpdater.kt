@@ -355,7 +355,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     /** Android refuses a file with another signature too; checking first gives a clear reason. */
     private fun verify(file: File) {
         val pm = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        val flags = signerFlags(Build.VERSION.SDK_INT)
         val theirs = pm.getPackageArchiveInfo(file.path, flags)
         val ours = pm.getPackageInfo(context.packageName, flags)
         val problem = problemWith(
@@ -500,11 +500,20 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             return 0
         }
 
+        /**
+         * Android 9 and 10 read the certificates of an APK file only when GET_SIGNATURES is asked for too;
+         * without it every update there looked unsigned.
+         */
+        @Suppress("DEPRECATION")
+        internal fun signerFlags(sdk: Int): Int =
+            if (sdk >= 28) PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNATURES
+
         /** Why a downloaded file can't be used, or null when it can. */
         internal fun problemWith(pkg: String?, code: Long, signers: Set<String>, ourPkg: String, ourCode: Long, ourSigners: Set<String>): String? = when {
             pkg == null -> "The download isn't an Android app"
             pkg != ourPkg -> "The download is a different app ($pkg)"
-            signers.isEmpty() || signers != ourSigners -> "The update isn't signed with this app's key, so it wasn't installed"
+            signers.isEmpty() -> "Android couldn't read the update's signature, so it wasn't installed. Download the file from the release page and open it: your data stays"
+            signers != ourSigners -> "The update isn't signed with this app's key, so it wasn't installed"
             code <= ourCode -> "The download isn't newer than this version"
             else -> null
         }
