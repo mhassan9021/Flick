@@ -5164,7 +5164,7 @@ impl AppView {
                             // the pills lie under the rows and scroll with them
                             .child(div().relative().flex_none().w_full().children(pills).child(col)),
                     )
-                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().when(ask.is_none(), |d| d.pb_2p5()).border_t_1().border_color(p.border).child(q)))
+                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_3().when(ask.is_none(), |d| d.pb_2p5()).border_t_1().border_color(p.border).child(q)))
                     .children(ask),
             ).into_any_element()
     }

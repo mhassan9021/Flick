@@ -466,7 +466,9 @@ impl SettingsPage {
         }
         let items: Vec<(String, String, bool, T)> = options.iter().map(|(v, l)| (t(l).to_string(), String::new(), *v == cur, v.clone())).collect();
         let label = items.iter().find(|i| i.2).map(|i| i.0.clone()).unwrap_or_default();
-        self.select(id, label, 200., items, set, cx)
+        // a long choice is read in full
+        let width = if items.iter().any(|i| i.0.chars().count() > 26) { 320. } else { 200. };
+        self.select(id, label, width, items, set, cx)
     }
 
     fn caption_size_slider(&self, size: u32, cx: &mut Context<Self>) -> AnyElement {

@@ -118,7 +118,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                 .items_center()
                 .gap_3()
                 .flex_wrap()
-                .child(woven("downloads", rems(3.5)))
+                .child(liquid::tile("download", 3.25, cx))
                 .child(
                     div()
                         .flex()
