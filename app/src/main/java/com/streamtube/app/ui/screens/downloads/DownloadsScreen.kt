@@ -107,8 +107,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -558,8 +556,11 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
         }
         Spacer(Modifier.height(12.dp))
         val running = d.status == DownloadEntity.RUNNING
-        if (running && d.progress <= 0f) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        else FlowBar(d)
+        val busy = d.status == DownloadEntity.MERGING || (running && d.progress <= 0f)
+        com.streamtube.app.ui.components.DownloadTrack(
+            if (busy) null else d.progress, Modifier.fillMaxWidth().height(5.dp).semantics { contentDescription = d.title },
+            quiet = !running && !busy,
+        )
         Spacer(Modifier.height(10.dp))
         val label = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
         val speed = pace?.bytesPerSec ?: 0L
@@ -582,26 +583,6 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
             Text(Format.meta(prefix + sizes, eta), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
         }
-    }
-}
-
-/** The progress of one download, with a soft light running along it while data is coming in. */
-@Composable
-private fun FlowBar(d: DownloadEntity) {
-    val p by animateFloatAsState(d.progress.coerceIn(0f, 1f), spring(stiffness = 90f), label = "progress")
-    val moving = d.status == DownloadEntity.RUNNING || d.status == DownloadEntity.MERGING
-    val accent by animateColorAsState(if (d.status == DownloadEntity.PAUSED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary, label = "progressColour")
-    val glow = StreamTubeTheme.extra.glow
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    Canvas(Modifier.fillMaxWidth().height(8.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(d.progress.coerceIn(0f, 1f), 0f..1f) }) {
-        val round = CornerRadius(size.height / 2)
-        drawRoundRect(track, cornerRadius = round)
-        val w = size.width * p
-        if (w <= 0f) return@Canvas
-        val filled = Size(w.coerceAtLeast(size.height), size.height)
-        if (moving) drawRoundRect(Brush.horizontalGradient(glow, 0f, filled.width), size = filled, cornerRadius = round) else drawRoundRect(accent, size = filled, cornerRadius = round)
-        // The highlight follows the bytes, with no perpetual animation for each row.
-        if (moving) drawCircle(Color.White.copy(alpha = 0.82f), size.height * 0.25f, Offset(filled.width - size.height / 2, size.height / 2))
     }
 }
 
