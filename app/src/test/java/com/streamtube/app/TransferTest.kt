@@ -61,8 +61,10 @@ class TransferTest {
             Socket(here, h.code.port).use { it.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".toByteArray()); assertEquals(-1, it.getInputStream().read()) }
             // It goes on working for the right one.
             assertEquals(1, TransferGuest(h.code, "Phone").hello().subs.size)
+            // The host notes it just after its answer has left.
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { while (events.isEmpty()) kotlinx.coroutines.delay(10) }
         }
-        assertEquals(1, d.subs.size); assertEquals(1, events.size)
+        assertEquals(1, d.subs.size); assertEquals(listOf(TransferEvent.Joined("Phone")), events.toList())
     }
 
     @Test fun nothingListensOnceThePageIsClosed() = runBlocking {
