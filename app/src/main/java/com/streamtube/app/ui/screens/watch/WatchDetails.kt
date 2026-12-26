@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.gestures.draggable
@@ -157,6 +158,8 @@ fun WatchDetails(
     onPanel: (WatchPanel) -> Unit,
     onDownload: () -> Unit,
     onSave: () -> Unit,
+    /** Opens the small window over other apps; null where there is none. */
+    onPip: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** Related videos in each row under the details; 0 when they have their own column. */
     relatedColumns: Int = 1,
@@ -234,7 +237,7 @@ fun WatchDetails(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 item {
-                    GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = RoundedCornerShape(12.dp)) {
+                    GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = CircleShape) {
                         LikePill(
                             likes = d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes ?: -1,
                             dislikes = if (settings.rydEnabled) votes?.dislikes ?: -1 else -1,
@@ -245,6 +248,8 @@ fun WatchDetails(
                         )
                     }
                 }
+                // Next to the thumbs, so it is in reach without moving the row.
+                if (onPip != null) item { ActionPill(Icons.Rounded.PictureInPictureAlt, null, says = "Small window over other apps", onClick = onPip) }
                 item { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, manager.sharePositionMs(v)) } }
                 if (!v.isLive) item { ActionPill(Icons.Outlined.Download, "Download", onClick = onDownload) }
                 item { ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Save", onClick = onSave) }
@@ -382,18 +387,20 @@ private fun QueueRow(v: VideoItem, index: Int, playing: Int, onClick: () -> Unit
 private val PillHeight = 38.dp
 
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, selected: Boolean = false, mirrorIcon: Boolean = false, onClick: () -> Unit) {
+private fun ActionPill(icon: ImageVector, label: String?, says: String? = null, selected: Boolean = false, mirrorIcon: Boolean = false, onClick: () -> Unit) {
     val extra = StreamTubeTheme.extra
     val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else extra.chip, label = "pillBg")
     Row(
-        Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = 12.dp)
-            .clip(RoundedCornerShape(12.dp)).background(bg).raised(12.dp)
+        Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = PillHeight / 2)
+            .clip(CircleShape).background(bg).raised(PillHeight / 2)
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Icon(icon, says, Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        if (label != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
     }
 }
 
@@ -424,8 +431,8 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
         wasDisliked.value = disliked
     }
     val shownLikes = if (likes >= 0) likes + (if (liked) 1 else 0) else -1
-    Row(Modifier.height(PillHeight).clip(RoundedCornerShape(12.dp)).background(extra.chip).raised(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.fillMaxHeight().pressable(onClick = onLike, sink = 0.92f, corner = 12.dp).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(PillHeight).clip(CircleShape).background(extra.chip).raised(PillHeight / 2), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxHeight().pressable(onClick = onLike, sink = 0.92f, corner = PillHeight / 2).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove like" else "Like", Modifier.size(20.dp).scale(likeScale.value))
             if (shownLikes >= 0) {
                 Spacer(Modifier.width(6.dp))
@@ -442,7 +449,7 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
             }
         }
         Box(Modifier.width(1.dp).height(20.dp).background(extra.divider))
-        Row(Modifier.fillMaxHeight().pressable(onClick = onDislike, sink = 0.92f, corner = 12.dp).padding(start = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxHeight().pressable(onClick = onDislike, sink = 0.92f, corner = PillHeight / 2).padding(start = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, if (disliked) "Remove dislike" else "Dislike", Modifier.size(20.dp).scale(dislikeScale.value))
             if (dislikes >= 0) {
                 Spacer(Modifier.width(6.dp))
@@ -472,10 +479,10 @@ private fun GlowBox(active: Boolean, shape: androidx.compose.ui.graphics.Shape, 
 @Composable
 private fun CommentsTeaser(count: String?, first: com.streamtube.app.data.innertube.WebComment?, loading: Boolean, disabled: Boolean, onClick: () -> Unit) {
     FocusSurface(
-        onClick = onClick, enabled = !disabled, shape = RoundedCornerShape(12.dp), color = StreamTubeTheme.extra.chip,
+        onClick = onClick, enabled = !disabled, shape = RoundedCornerShape(20.dp), color = StreamTubeTheme.extra.chip,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.fillMaxWidth().raised(12.dp).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().raised(20.dp).padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Comments", style = MaterialTheme.typography.titleSmall)
                 if (count != null) { Spacer(Modifier.width(6.dp)); Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -589,7 +596,7 @@ fun DescriptionPanel(d: VideoDetails, votesLikes: Long, onLink: (String) -> Unit
                 }
                 Spacer(Modifier.height(16.dp))
                 if (!settings.hideDescription && d.description.isNotBlank()) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = StreamTubeTheme.extra.chip, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = StreamTubeTheme.extra.chip, modifier = Modifier.fillMaxWidth()) {
                         androidx.compose.foundation.text.selection.SelectionContainer {
                             Text(rememberRichText(d.description, d.descriptionIsHtml, onLink), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
                         }

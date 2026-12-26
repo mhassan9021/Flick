@@ -60,7 +60,14 @@ import com.streamtube.app.data.transfer.TransferHost
 import com.streamtube.app.data.transfer.TransferPeer
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalTelevision
-import com.streamtube.app.ui.components.Chip
+import com.streamtube.app.ui.components.capsule
+import com.streamtube.app.ui.components.raised
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.ui.draw.drawBehind
 import com.streamtube.app.ui.components.GlassSheet
 import com.streamtube.app.ui.components.OnPanel
 import com.streamtube.app.ui.components.PanelButton
@@ -89,15 +96,39 @@ fun TransferPanel(code: String? = null, onDismiss: () -> Unit) {
                 if (part == 2) "Keep your channels in a file, or bring them from another app. No Google account needed." else "Between phones, TVs and computers on the same Wi-Fi. No Google account needed.",
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip(if (scans) "Scan" else "Type a code", part == 0, Icons.Rounded.QrCodeScanner) { part = 0 }
-                Chip("My code", part == 1) { part = 1 }
-                Chip("Backup", part == 2) { part = 2 }
-            }
+            Parts(
+                listOf((if (scans) "Scan" else "Type") to (if (scans) Icons.Rounded.QrCodeScanner else Icons.Rounded.Keyboard), "My code" to Icons.Rounded.QrCode2, "Backup" to Icons.Rounded.Inventory2),
+                part, Modifier.padding(top = 18.dp, bottom = 20.dp),
+            ) { part = it }
             when (part) {
                 0 -> ReadCode(code, scans, onDismiss)
                 1 -> ShowCode { c, news -> CodeAndSteps(c, news) }
                 else -> Backups()
+            }
+        }
+    }
+}
+
+/** The panel's three parts, each a third of one glass capsule, with a light that glides to the chosen one. */
+@Composable
+private fun Parts(parts: List<Pair<String, ImageVector>>, chosen: Int, modifier: Modifier, onChoose: (Int) -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val at by androidx.compose.animation.core.animateFloatAsState(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 460f), label = "part")
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    Row(
+        modifier.fillMaxWidth().height(50.dp).capsule().drawBehind {
+            val gap = 4.dp.toPx(); val w = (size.width - gap * 2) / parts.size
+            drawRoundRect(Brush.linearGradient(glow, Offset(gap + w * at, 0f), Offset(gap + w * (at + 1), size.height)), Offset(gap + w * at, gap), Size(w, size.height - gap * 2), androidx.compose.ui.geometry.CornerRadius(size.height))
+        }.padding(4.dp).selectableGroup(),
+    ) {
+        parts.forEachIndexed { i, (label, icon) ->
+            val ink = if (i == chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(i == chosen, role = androidx.compose.ui.semantics.Role.Tab) { onChoose(i) },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!large) Icon(icon, null, Modifier.padding(end = 7.dp).size(18.dp), tint = ink)
+                Text(label, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -143,7 +174,7 @@ private fun Backups() {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val from = whole
         if (from != null) {
             Text("What should come back?", style = MaterialTheme.typography.titleMedium)
@@ -159,7 +190,7 @@ private fun Backups() {
             PanelButton({ whole = null; said = null }) { Text("Cancel") }
             return@Column
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { pick { saveChannels.launch("bbm_tube_subscriptions.json") } }
             FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("bbm_tube_backup.json") } }
         }
@@ -200,8 +231,8 @@ private fun Backups() {
 
 @Composable
 private fun FileTile(icon: ImageVector, title: String, detail: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) = Column(
-    modifier.clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).clickable(enabled = enabled, onClick = onClick)
-        .heightIn(min = 124.dp).padding(16.dp),
+    modifier.fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).raised(22.dp).clickable(enabled = enabled, onClick = onClick)
+        .heightIn(min = 132.dp).padding(16.dp),
 ) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(StreamTubeTheme.extra.glow)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onPrimary) }
     Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)

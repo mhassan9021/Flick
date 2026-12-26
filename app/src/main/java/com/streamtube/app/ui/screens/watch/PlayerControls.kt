@@ -646,7 +646,7 @@ fun PlayerControls(
                 val restricted = err == com.streamtube.app.player.NO_PUBLIC_STREAM || com.streamtube.app.player.BOT_CHECK in err
                 if ((regional || restricted) && title.isNotBlank()) {
                     val recovery = com.streamtube.app.ui.LocalActions.current
-                    Text(if (regional) "Unavailable in your region" else err, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (regional) "Unavailable in your region" else err, Modifier.padding(bottom = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     androidx.compose.material3.FilledTonalButton(onClick = { recovery.openSearch(title) }) {
                         Text("Find other uploads")
                     }

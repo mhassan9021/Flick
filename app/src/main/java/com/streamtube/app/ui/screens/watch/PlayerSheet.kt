@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -546,7 +547,7 @@ fun PlayerSheet(
                     }
                     Box(Modifier.offset(y = restY).width(videoWExpanded).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(current.thumbnail)
-                        WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = 0)
+                        WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, onPip = onPip.takeIf { !state.audioOnly }, relatedColumns = 0)
                         AnimatedVisibility(
                             sheet.panel != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                         ) {
@@ -561,7 +562,7 @@ fun PlayerSheet(
                         else Modifier.offset(y = restY).fillMaxWidth().height(restH)).graphicsLayer { alpha = detailAt(at.value); translationY = if (split) 0f else shift() }
                     ) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(current.thumbnail)
-                        WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = if (split) 1 else Adaptive.relatedColumns(fullW))
+                        WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, onPip = onPip.takeIf { !state.audioOnly }, relatedColumns = if (split) 1 else Adaptive.relatedColumns(fullW))
                     }
                     Box(Modifier.offset(y = restY).width(if (split) besideX else fullW).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
                         AnimatedVisibility(
@@ -647,7 +648,7 @@ fun PlayerSheet(
                     if (p < 0.05f && !floating) {
                         Box(Modifier.fillMaxSize().clickable { scope.launch { sheet.expand() } })
                     }
-                    if (floating && p < 0.05f && !television) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
+                    if (floating && p < 0.05f && !television) FloatingOverlay(manager, state.isPlaying, floatControls, onPip = onPip.takeIf { !state.audioOnly }, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
                         manager.stop(); onClosed()
                     }
                     if (p > 0.6f && !sheet.locked) run {
@@ -901,7 +902,7 @@ private fun StatsOverlay(manager: PlayerManager, modifier: Modifier) {
 
 /** Over the floating mini player: expand, play / pause and close, then a thin progress line. */
 @Composable
-private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: Boolean, onExpand: () -> Unit, onClose: () -> Unit) {
+private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: Boolean, onPip: (() -> Unit)?, onExpand: () -> Unit, onClose: () -> Unit) {
     val progress by manager.progress.collectAsState()
     Box(Modifier.fillMaxSize()) {
         androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
@@ -914,6 +915,9 @@ private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: 
                 }
                 IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.align(Alignment.Center).size(44.dp)) {
                     Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+                if (onPip != null) IconButton(onClick = onPip, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp)) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.PictureInPictureAlt, "Small window over other apps", tint = Color.White, modifier = Modifier.size(19.dp))
                 }
             }
         }

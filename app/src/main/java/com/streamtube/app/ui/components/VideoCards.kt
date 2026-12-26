@@ -100,7 +100,12 @@ private fun Modifier.posterRim(shape: Shape, light: PosterLight?): Modifier {
         val outline = shape.createOutline(size, layoutDirection, this)
         val edge = glassRim(dark, accent)
         val bevel = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.36f))
+            0f to Color.White.copy(alpha = 0.30f), 0.22f to Color.White.copy(alpha = 0.04f), 0.7f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f),
+        )
+        // Light over the whole pane while it is touched, strongest at the upper left corner.
+        val gloss = Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.26f), 0.34f to Color.White.copy(alpha = 0.05f), 0.36f to Color.Transparent, 1f to Color.Transparent,
+            start = Offset.Zero, end = Offset(size.width, size.height),
         )
         // A centred stroke loses its outer half to the thumbnail clip.
         val hairline = Stroke(1.5.dp.toPx())
@@ -115,8 +120,9 @@ private fun Modifier.posterRim(shape: Shape, light: PosterLight?): Modifier {
                     light.press.value.coerceIn(0f, 1f),
                 )
                 if (amount > 0f) {
-                    drawOutline(outline, accent, alpha = amount * 0.86f, style = inset)
-                    drawOutline(outline, Color.White, alpha = amount * 0.65f, style = hairline)
+                    drawOutline(outline, gloss, alpha = amount)
+                    drawOutline(outline, accent, alpha = amount * 0.62f, style = inset)
+                    drawOutline(outline, Color.White, alpha = amount * 0.70f, style = hairline)
                 }
             }
         }

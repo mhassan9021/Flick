@@ -179,7 +179,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 here -> { _state.value = UpdateState.Ready(found); notices.update(found.version, ready = true) }
                 // Left halfway, by a restart of the phone say: the worker is at it already.
                 atWork() -> { _state.value = UpdateState.Downloading(found, withContext(Dispatchers.IO) { have(found) }); return }
-                !manual && s.updateFetch != "ask" -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
+                // On mobile data it is offered instead of waiting unseen for Wi-Fi: "Update" there means now.
+                !manual && bySelf(s.updateFetch, metered()) -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
                 else -> { _state.value = UpdateState.Available(found); notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
@@ -274,7 +275,11 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         if (stopped()) throw CancellationException("paused")
         _state.value = UpdateState.Ready(release)
         notices.update(release.version, ready = true)
+        // Shown now, or when the app is opened next; never over a video.
+        if (settings.current.noticeUpdates && !putOff(release.version)) { _explicit.value = false; _dialog.value = true }
     }
+
+    private fun metered() = context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
 
     /** The job ended early: by the user's "Stop", or by Android, which starts it again when it can. */
     internal fun cutOff() {
@@ -399,6 +404,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         private const val WORK = "app-update"
         private const val DAY = 24 * 60 * 60_000L
         private const val MAX_SIZE = 512L * 1024 * 1024
+
+        /** Whether a new version is fetched without asking: [choice] is Settings' "ask", "wifi" or "any". */
+        internal fun bySelf(choice: String, metered: Boolean) = choice == "any" || choice == "wifi" && !metered
 
         private fun hex(d: MessageDigest) = d.digest().joinToString("") { "%02x".format(it) }
         private fun MessageDigest.eat(file: File): MessageDigest = apply { file.inputStream().use { i -> val b = ByteArray(256 * 1024); while (true) { val n = i.read(b); if (n < 0) break; update(b, 0, n) } } }

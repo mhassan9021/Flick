@@ -33,6 +33,12 @@ class SmoothPlayback {
     companion object {
         private const val NEVER = Long.MIN_VALUE / 2
 
+        /**
+         * Whether the quality may be lowered at all. What somebody chose for this video stays, and so does 1080p or more
+         * set as the usual quality; [stepped] is what this class took itself, from where it may go down once more.
+         */
+        fun may(selected: Int, stepped: Int, byHand: Boolean): Boolean = !byHand && (selected < 1080 || selected == stepped)
+
         /** The next lower quality worth taking, or null: below 480p a picture isn't worth the evenness. */
         fun lower(heights: List<Int>, now: Int): Int? = heights.filter { it in 480 until now }.maxOrNull()
     }

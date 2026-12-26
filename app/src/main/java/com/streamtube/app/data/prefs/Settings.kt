@@ -223,17 +223,19 @@ data class AppSettings(
     val checkUpdates: Boolean = true,
     val updateCheckedAt: Long = 0,
     /** "ask", "wifi" (new versions are fetched by themselves on Wi-Fi) or "any". */
-    val updateFetch: String = "ask",
+    val updateFetch: String = "wifi",
     /** The version put off with "Later", and until when. */
     val updateLater: String = "",
     // Notifications
     val noticeVideos: Boolean = true,
+    /** Channels get their bell when they are subscribed to; one turned off by hand stays off. */
+    val noticeAll: Boolean = true,
     val noticeDownloads: Boolean = true,
     val noticeUpdates: Boolean = true,
     val noticePictures: Boolean = true,
     val noticeShorts: Boolean = true,
     /** Minutes between two looks at the channels whose bell is on. */
-    val noticeEvery: Int = 60,
+    val noticeEvery: Int = 15,
     val quietHours: Boolean = false,
     val quietFrom: Int = 22,
     val quietTo: Int = 7,
@@ -382,6 +384,7 @@ object K {
     val updateFetch = stringPreferencesKey("update_fetch")
     val updateLater = stringPreferencesKey("update_later")
     val noticeVideos = booleanPreferencesKey("notice_videos")
+    val noticeAll = booleanPreferencesKey("notice_all")
     val noticeDownloads = booleanPreferencesKey("notice_downloads")
     val noticeUpdates = booleanPreferencesKey("notice_updates")
     val noticePictures = booleanPreferencesKey("notice_pictures")
@@ -544,6 +547,7 @@ fun Preferences.toSettings(): AppSettings {
         updateFetch = this[K.updateFetch] ?: d.updateFetch,
         updateLater = this[K.updateLater] ?: d.updateLater,
         noticeVideos = this[K.noticeVideos] ?: d.noticeVideos,
+        noticeAll = this[K.noticeAll] ?: d.noticeAll,
         noticeDownloads = this[K.noticeDownloads] ?: d.noticeDownloads,
         noticeUpdates = this[K.noticeUpdates] ?: d.noticeUpdates,
         noticePictures = this[K.noticePictures] ?: d.noticePictures,

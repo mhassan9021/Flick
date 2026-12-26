@@ -67,6 +67,28 @@ class NoticesTest {
 
     private fun shown() = shade.activeNotifications.map { it.tag }.toSet()
 
+    /** Following a channel is enough to hear about it; a bell turned off by hand stays off. */
+    @Test fun everySubscriptionHasItsBell() = alive {
+        val (a, b) = listOf("https://www.youtube.com/channel/UCbellA", "https://www.youtube.com/channel/UCbellB")
+        suspend fun bells() = c.db.bells().list().map { it.channelUrl }.toSet() intersect setOf(a, b)
+        try {
+            c.library.subscribe(a, "A", null); c.bells.adopt()
+            assertEquals(setOf(a), bells())
+            c.bells.set(a, "A", on = false); c.library.subscribe(b, "B", null); c.bells.adopt()
+            assertEquals("only the new one", setOf(b), bells())
+            c.library.unsubscribe(b); c.bells.adopt()
+            assertEquals("gone with its channel", emptySet<String>(), bells())
+            c.settings.set(K.noticeAll, false); c.library.subscribe(b, "B", null); c.bells.adopt()
+            assertEquals("not when it is switched off", emptySet<String>(), bells())
+        } finally {
+            c.settings.set(K.noticeAll, true); c.library.unsubscribe(a); c.library.unsubscribe(b); c.bells.adopt()
+        }
+    }
+
+    @Test fun longListsAreAskedLessOften() {
+        assertEquals(120_000L, com.streamtube.app.data.bells.Bells.pause(12)); assertEquals(300_000L, com.streamtube.app.data.bells.Bells.pause(200))
+    }
+
     @Test fun eachVideoIsToldOnce() = alive {
         c.notices.videos(listOf(video("a") to "Channel"))
         assertEquals(setOf("v:a"), shown())

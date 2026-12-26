@@ -160,6 +160,10 @@ fun PlayerSettingsSheet(
                                 manager.pickQuality(q.height); onDismiss()
                             }
                         }
+                        if (state.tooLarge.isNotEmpty()) Text(
+                            "This video also comes in ${state.tooLarge.joinToString(" and ") { h -> if (h >= 4320) "8K" else if (h >= 2160) "4K" else "${h}p" }}, which this device can't decode.",
+                            Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Page.Speed -> {
                         Header("Playback speed", isLandscape) { page = Page.Main }

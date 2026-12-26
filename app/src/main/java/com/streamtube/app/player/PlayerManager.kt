@@ -73,6 +73,8 @@ data class PlayerState(
     val queueIndex: Int = 0,
     val queueTitle: String? = null,
     val qualities: List<QualityOption> = emptyList(),
+    /** Sizes this video has, but which no decoder of this device can play. */
+    val tooLarge: List<Int> = emptyList(),
     val selectedQuality: Int = 0,
     val playingQuality: Int = 0,
     val renderedSize: String? = null,
@@ -226,6 +228,8 @@ class PlayerManager(
     private var lastSeek = 0L
     /** The video whose quality was picked by hand: that stays as it is. */
     private var pickedFor: String? = null
+    /** The quality [stepDown] took for this video, so that it may go one lower still. */
+    private var stepped = 0
     private var loadJob: Job? = null
     /** New addresses are on their way after an error: Play then only says that it should go on. */
     private var recovery: Job? = null
@@ -545,9 +549,10 @@ class PlayerManager(
                 note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
                 audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0, renderedSize = null,
                 audioOnly = s.audioOnly && (television || !calls.silent.value), loop = it.loop || (s.loop && it.current == null),
-                selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(),
+                selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(), tooLarge = emptyList(),
             )
         }
+        stepped = 0
         player.stop()
         player.clearMediaItems()
         _progress.value = Progress(durationMs = video.durationSec * 1000)
@@ -992,13 +997,17 @@ class PlayerManager(
 
     private fun readTracks(tracks: Tracks) {
         val qualities = mutableMapOf<Int, QualityOption>()
+        val beyond = sortedSetOf<Int>(reverseOrder())
         val audio = mutableListOf<TrackOption>()
         val text = mutableListOf<TrackOption>()
         var selectedAudio: String? = null
         var selectedText: String? = null
         for (g in tracks.groups) {
             for (i in 0 until g.length) {
-                if (!g.isTrackSupported(i)) continue
+                if (!g.isTrackSupported(i)) {
+                    if (g.type == C.TRACK_TYPE_VIDEO) g.getTrackFormat(i).let { DashManifest.quality(it.width, it.height) }.takeIf { it > 0 }?.let(beyond::add)
+                    continue
+                }
                 val f = g.getTrackFormat(i)
                 when (g.type) {
                     C.TRACK_TYPE_VIDEO -> {
@@ -1025,6 +1034,7 @@ class PlayerManager(
         _state.update {
             it.copy(
                 qualities = qualities.values.sortedByDescending { q -> q.height },
+                tooLarge = beyond.filter { q -> q > (qualities.keys.maxOrNull() ?: 0) },
                 audioTracks = audio.distinctBy { a -> a.label },
                 selectedAudio = selectedAudio,
                 captions = text,
@@ -1047,10 +1057,12 @@ class PlayerManager(
     /** Takes the next lower quality for this video, and says so. */
     private fun stepDown(why: String) {
         val s = _state.value
-        if (!settings.current.smooth || s.offline || s.audioOnly || s.speed > 1f || s.current?.id == pickedFor) return
+        if (!settings.current.smooth || s.offline || s.audioOnly || s.speed > 1f) return
+        if (!SmoothPlayback.may(s.selectedQuality, stepped, byHand = s.current?.id == pickedFor)) return
         val now = player.videoFormat?.let { DashManifest.quality(it.width, it.height) }?.takeIf { it > 0 } ?: return
         val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { DashManifest.quality(it.width, it.height) } } }
         val next = SmoothPlayback.lower(heights, now) ?: return
+        stepped = next
         applyQuality(next, remember = false)
         _events.tryEmit(PlayerEvent.Message("Playing in ${next}p, so that $why keeps up"))
     }

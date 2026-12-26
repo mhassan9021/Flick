@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -386,6 +387,39 @@ fun MessagePanel(message: String, action: String?, modifier: Modifier = Modifier
                     .background(Brush.linearGradient(StreamTubeTheme.extra.glow)).heightIn(min = 36.dp).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Text(action, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        }
+    }
+}
+
+/** "Download started": a pane with a fine line of light that grows with the file, gone again after a few moments. */
+@Composable
+fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val known = progress != null && progress > 0f
+    val at = androidx.compose.animation.core.animateFloatAsState(if (known) progress!!.coerceIn(0f, 1f) else 0f, androidx.compose.animation.core.tween(500), label = "notice")
+    val sweep = androidx.compose.animation.core.rememberInfiniteTransition(label = "noticeSweep").animateFloat(
+        -0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1150)), label = "noticeSweep",
+    )
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    OnPanel {
+        Column(Modifier.padding(horizontal = 14.dp).widthIn(max = 380.dp).panel(shape).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 11.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Text(message, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                if (known) androidx.compose.material3.Text("${(progress!! * 100).toInt()}%", Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    Modifier.pressable(onClick = onView, sink = 0.94f, corner = 18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.linearGradient(glow)).heightIn(min = 36.dp).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Text("View", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge) }
+            }
+            // Read while drawing alone, so nothing is laid out as it moves.
+            androidx.compose.foundation.Canvas(Modifier.padding(top = 9.dp, end = 10.dp).fillMaxWidth().heightIn(min = 3.dp, max = 3.dp)) {
+                val round = androidx.compose.ui.geometry.CornerRadius(size.height)
+                drawRoundRect(track, cornerRadius = round)
+                val from = if (known) 0f else size.width * sweep.value.coerceAtLeast(0f)
+                val to = if (known) size.width * at.value else size.width * (sweep.value + 0.35f).coerceAtMost(1f)
+                if (to > from) drawRoundRect(Brush.horizontalGradient(glow), androidx.compose.ui.geometry.Offset(from, 0f), androidx.compose.ui.geometry.Size(to - from, size.height), round)
+            }
         }
     }
 }

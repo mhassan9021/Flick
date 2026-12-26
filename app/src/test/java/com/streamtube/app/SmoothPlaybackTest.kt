@@ -20,6 +20,13 @@ class SmoothPlaybackTest {
         assertFalse(s.stalled(0)); assertFalse(s.stalled(40_000)); assertFalse(s.stalled(100_000)); assertTrue(s.stalled(120_000))
     }
 
+    /** A quality somebody chose is never taken away, neither from the menu nor from Settings. */
+    @Test fun aChosenQualityStays() {
+        assertFalse("from the menu", SmoothPlayback.may(2160, 0, byHand = true))
+        for (h in listOf(1080, 1440, 2160, 4320)) assertFalse("$h from Settings", SmoothPlayback.may(h, 0, byHand = false))
+        assertTrue("Auto", SmoothPlayback.may(0, 0, byHand = false)); assertTrue("one lower still", SmoothPlayback.may(1080, 1080, byHand = false))
+    }
+
     @Test fun neverBelow480() {
         val all = listOf(144, 240, 360, 480, 720, 1080, 2160)
         assertEquals(1080, SmoothPlayback.lower(all, 2160)); assertEquals(480, SmoothPlayback.lower(all, 720)); assertNull(SmoothPlayback.lower(all, 480))

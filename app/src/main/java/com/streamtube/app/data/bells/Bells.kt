@@ -15,13 +15,13 @@ import com.streamtube.app.data.db.Bell
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.data.notices.Notices
 import com.streamtube.app.data.prefs.SettingsRepository
-import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
@@ -43,12 +43,41 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
         return subs.size
     }
 
+    /**
+     * With "Every channel I subscribe to" on, gives each channel its bell once, when it is first seen here. What is
+     * turned off by hand afterwards stays off, and a channel that was left gets its bell again when it comes back.
+     */
+    suspend fun adopt() {
+        if (!settings.current.noticeAll) return
+        val subs = db.subscriptions().list()
+        val known = looks.getStringSet(KNOWN, null).orEmpty()
+        val new = subs.filter { it.channelUrl !in known }
+        if (new.isNotEmpty()) db.bells().addAll(new.map { Bell(it.channelUrl, it.name) })
+        val now = subs.mapTo(HashSet()) { it.channelUrl }
+        // Only channels that were subscribed to; a bell without a subscription is the user's own.
+        (known - now).forEach { db.bells().delete(it) }
+        if (now != known) { looks.edit().putStringSet(KNOWN, now).apply(); schedule() }
+    }
+
+    /** While the app is open: looks at once, then every few minutes, much sooner than Android lets a closed app. */
+    suspend fun watch() {
+        while (true) {
+            val bells = db.bells().list().size
+            val wait = lookedAt + pause(bells) - System.currentTimeMillis()
+            if (settings.current.noticeVideos && bells > 0 && wait <= 0) runCatching { found(check()) }.onFailure { if (it is CancellationException) throw it }
+            kotlinx.coroutines.delay(if (allFailed) 60_000L else wait.coerceIn(20_000L, 120_000L))
+        }
+    }
+
+    /** What else Settings wants done with new videos. */
+    internal var found: suspend (List<VideoItem>) -> Unit = { }
+
     /** Keeps the check only while there is something to look for. */
     suspend fun schedule() {
         val s = settings.current
         val wm = WorkManager.getInstance(context)
         val bells = db.bells().list().isNotEmpty()
-        if (!bells && !(s.checkUpdates && s.noticeUpdates)) { wm.cancelUniqueWork(WORK); return }
+        if (!bells && !(s.checkUpdates && (s.noticeUpdates || s.updateFetch != "ask"))) { wm.cancelUniqueWork(WORK); return }
         // Without a bell only new versions are looked for, and twice a day is plenty for that.
         val minutes = (if (bells) s.noticeEvery else 720).toLong()
         val request = PeriodicWorkRequestBuilder<BellWorker>(minutes, TimeUnit.MINUTES, (minutes / 3).coerceAtLeast(5), TimeUnit.MINUTES)
@@ -68,8 +97,12 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
     val lookedAt: Long get() = looks.getLong(LOOKED, 0)
 
     /** Asks every belled channel's feed for uploads newer than the last one notified. */
-    suspend fun check(): List<VideoItem> = coroutineScope {
-        val gate = Semaphore(4)
+    suspend fun check(): List<VideoItem> = looking.withLock { look() }
+    private val looking = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun look(): List<VideoItem> = coroutineScope {
+        val gate = Semaphore(8)
+        val followed = db.subscriptions().list().associateBy { it.channelUrl }
         val shorts = settings.current.noticeShorts
         val bells = db.bells().list()
         val failed = java.util.concurrent.atomic.AtomicInteger()
@@ -79,6 +112,10 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
                     val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { failed.incrementAndGet(); return@withPermit emptyList() }
                     val fresh = newUploads(feed, bell.lastUploadAt)
                     if (fresh.isEmpty()) return@withPermit emptyList()
+                    // In Subscriptions at once as well, without waiting for its next refresh.
+                    followed[bell.channelUrl]?.let { sub ->
+                        db.feed().upsert(fresh.map { com.streamtube.app.data.db.FeedVideo(it.id, sub.channelUrl, sub.name, it.title, it.thumbnail, it.durationSec, it.viewCount, it.uploadedAt ?: 0L, it.isShort) })
+                    }
                     db.bells().setLast(bell.channelUrl, fresh.maxOf { it.uploadedAt ?: 0 })
                     fresh.filter { shorts || !it.isShort }.map { it.copy(channelUrl = bell.channelUrl) to bell.name }
                 }
@@ -93,6 +130,10 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
     companion object {
         private const val WORK = "bells"
         private const val LOOKED = "looked"
+        private const val KNOWN = "known"
+
+        /** Between two looks while the app is open: two minutes, and longer for long lists, to go easy on YouTube. */
+        internal fun pause(bells: Int): Long = (2 + bells / 60) * 60_000L
 
         /** Uploads after [since], oldest first. A premiere counts once it has started. */
         internal fun newUploads(feed: List<VideoItem>, since: Long, now: Long = System.currentTimeMillis()): List<VideoItem> =
@@ -103,9 +144,8 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
 class BellWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as StreamTubeApp).container
-        val fresh = c.bells.check()
-        val s = c.settings.current
-        if (s.dlNewUploads) c.downloads.enqueueAll(fresh.filter { !it.isLive }, DownloadPlan.usual(s))
+        c.bells.adopt()
+        c.bells.found(c.bells.check())
         runCatching { c.updater.lookQuietly() }.onFailure { if (it is CancellationException) throw it }
         return if (c.bells.allFailed && runAttemptCount < 3) Result.retry() else Result.success()
     }

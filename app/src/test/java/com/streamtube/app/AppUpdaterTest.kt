@@ -4,6 +4,7 @@ import com.streamtube.app.data.update.AppUpdater
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,6 +80,11 @@ class AppUpdaterTest {
         @Suppress("DEPRECATION") val old = android.content.pm.PackageManager.GET_SIGNATURES
         for (sdk in 26..37) assertTrue("$sdk", AppUpdater.signerFlags(sdk) and old != 0)
         for (sdk in 28..37) assertTrue("$sdk", AppUpdater.signerFlags(sdk) and android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES != 0)
+    }
+
+    @Test fun comesByItselfOnlyWhereItMay() {
+        assertTrue(AppUpdater.bySelf("wifi", metered = false)); assertFalse(AppUpdater.bySelf("wifi", metered = true))
+        assertTrue(AppUpdater.bySelf("any", metered = true)); assertFalse(AppUpdater.bySelf("ask", metered = false))
     }
 
     @Test fun readsTheRepositoryHoweverItIsTyped() {

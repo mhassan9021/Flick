@@ -2,6 +2,9 @@ package com.streamtube.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -195,6 +198,31 @@ class ScreenSizesTest {
     }
     @Test @Config(qualifiers = PHONE) fun transferBackup() { atHome(); show("transfer_backup", "streamtube://open/transfer", tap = "Backup"); compose.onNodeWithText("Import a file").assertExists() }
 
+    /** The short notice with its line of progress, and thumbnails at rest, under the finger and with the remote on them. */
+    @Test @Config(qualifiers = PHONE) fun noticeAndRims() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val s = c.settings.settings.value
+            com.streamtube.app.ui.theme.StreamTubeTheme(s) {
+                androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides s) {
+                    androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
+                            com.streamtube.app.ui.components.DownloadNotice("Download started", 0.42f) { }
+                            com.streamtube.app.ui.components.DownloadNotice("12 downloads queued", null) { }
+                            for (on in listOf(false, true)) {
+                                val light = androidx.compose.runtime.remember { com.streamtube.app.ui.components.PosterLight().apply { focused = on } }
+                                com.streamtube.app.ui.components.VideoThumbnail(videos[0], light = light, shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        settle(2_500)
+        compose.onNodeWithText("42%").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("screenshots/size_notice_rims.png")
+    }
+
     private fun flyout(name: String, tab: String, light: Boolean = false) {
         followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark") }
         show("bar_phone")
@@ -251,12 +279,13 @@ class ScreenSizesTest {
         playing(); show("not_a_bot_before")
         @Suppress("UNCHECKED_CAST")
         val state = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.player) as kotlinx.coroutines.flow.MutableStateFlow<com.streamtube.app.player.PlayerState>
-        state.value = state.value.copy(loading = false, error = "YouTube ${com.streamtube.app.player.BOT_CHECK}. This comes from YouTube, not from the app, and mostly passes after a while or on another network. Signing in with Google often helps.")
+        state.value = state.value.copy(loading = false, error = "YouTube ${com.streamtube.app.player.BOT_CHECK}. Try again later.")
         settle(600)
         compose.onRoot().captureRoboImage("screenshots/size_not_a_bot.png")
         compose.onNodeWithText("Retry").assertExists()
-        compose.onNodeWithText("Sign in").performClick(); settle(1_500)
-        compose.onRoot().captureRoboImage("screenshots/size_not_a_bot_account.png")
+        // No account is asked for: another upload of the same video is the way on.
+        compose.onNodeWithText("Sign in").assertDoesNotExist()
+        compose.onNodeWithText("Find other uploads").assertIsDisplayed()
     }
     private fun accent(name: String, colour: Long, light: Boolean) { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.accent, colour) }; try { bar(name, light) } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.accent, 0xFFFF0033) } } }
     @Test @Config(qualifiers = PHONE) fun accentBlue() = accent("accent_blue", 0xFF2F7DF6, false)

@@ -800,16 +800,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 ) { data ->
                     val message = data.visuals.message
                     if (!television && (message == "Download started" || message.endsWith(" downloads queued"))) {
-                        // Subscribe to byte updates only during this short notice.
+                        // Follows the download only while this short notice is up.
                         val rows by container.downloads.downloads.collectAsState(emptyList())
                         val running = rows.firstOrNull { it.status == com.streamtube.app.data.db.DownloadEntity.RUNNING }
-                        Column(Modifier.widthIn(max = 360.dp).padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            com.streamtube.app.ui.components.MessagePanel(message, "View") { data.performAction() }
-                            val fraction = running?.progress ?: 0f
-                            if (fraction > 0f) androidx.compose.material3.LinearProgressIndicator(
-                                progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(0.62f).height(3.dp))
-                            else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(0.62f).height(3.dp))
-                        }
+                        com.streamtube.app.ui.components.DownloadNotice(message, running?.progress) { data.performAction() }
                     } else com.streamtube.app.ui.components.MessagePanel(message, data.visuals.actionLabel) { data.performAction() }
                 }
             }

@@ -34,6 +34,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -174,8 +175,8 @@ private fun settingsCategories(context: Context) = phoneCategories(context).let 
 }
 
 private fun phoneCategories(context: Context) = listOf(
-    SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
     SettingsCategory("about", context.getString(R.string.settings_category_about), context.getString(R.string.settings_category_about_summary), Icons.Outlined.Info),
+    SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
     SettingsCategory("content", context.getString(R.string.settings_category_content), context.getString(R.string.settings_category_content_summary), Icons.Outlined.Visibility),
     SettingsCategory("player", context.getString(R.string.settings_category_player), context.getString(R.string.settings_category_player_summary), Icons.Outlined.PlayCircle),
     SettingsCategory("gestures", context.getString(R.string.settings_category_gestures), context.getString(R.string.settings_category_gestures_summary), Icons.Outlined.SwipeVertical),
@@ -748,6 +749,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Action("youtubedl-android", "Python, FFmpeg and yt-dlp for Android (GPLv3)") { e.actions.openUrl("https://github.com/yausername/youtubedl-android") },
     PrefItem.Action("ML Kit Translate", "Translates captions on the phone (Google)") { e.actions.openUrl("https://developers.google.com/ml-kit/language/translation") },
     PrefItem.Action("ZXing", "Draws and reads the QR code (Apache License 2.0)") { e.actions.openUrl("https://github.com/zxing/zxing") },
+    PrefItem.Action("Inter", "The app's typeface (SIL Open Font License 1.1)") { e.actions.openUrl("https://github.com/rsms/inter") },
     PrefItem.Action("Haze", "Frosted glass (Apache License 2.0)") { e.actions.openUrl("https://github.com/chrisbanes/haze") },
     PrefItem.Action("SponsorBlock", "sponsor.ajay.app") { e.actions.openUrl("https://sponsor.ajay.app") },
     PrefItem.Action("Return YouTube Dislike", "returnyoutubedislike.com") { e.actions.openUrl("https://returnyoutubedislike.com") },
@@ -781,7 +783,7 @@ private fun FollowRow(e: SettingsEnv) = BaseRow(
 @Composable
 private fun AboutHeader() {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppLogo(premium = true)
+        AppLogo(premium = true, under = true)
         Spacer(Modifier.height(10.dp))
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
@@ -860,6 +862,7 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
         })
     }
     add(PrefItem.Group("Channels"))
+    add(PrefItem.Toggle("Every channel I subscribe to", "You hear about each new video. The bell on a channel's page turns a single one off", "Only channels whose bell you turn on", s.noticeAll, icon = Icons.Outlined.NotificationsActive) { on -> e.set(K.noticeAll, on) })
     add(PrefItem.Custom("Bells", "channels none how many") { BellCount(e) })
     add(PrefItem.Action("Turn on every bell", "Hear about uploads from all channels in Subscriptions", Icons.Outlined.NotificationsActive) { e.scope.launch { com.streamtube.app.ui.screens.notices.bellsToast(e.c.bells.setAll(true), e.c, e.actions, e.context) } })
     add(PrefItem.Action("Turn off every bell", null, Icons.Outlined.NotificationsOff, confirm = "No channel will bring notifications until you turn its bell on again.") { e.scope.launch { e.c.bells.setAll(false); e.actions.toast("All bells are off") } })
@@ -870,7 +873,7 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     if (s.checkUpdates) add(PrefItem.Toggle("New versions of BBM-Tube", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
     else add(PrefItem.Action("New versions of BBM-Tube", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
     add(PrefItem.Group("How"))
-    add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "More often uses a little more battery. Android may wait longer to save power.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
+    add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "This is with the app closed; 15 minutes is the soonest Android allows, and it may wait longer to save power. While the app is open it looks every few minutes, and at once when you open it.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
     add(PrefItem.Custom("Look now", "check last looked bells") { LookNow(e) })
     add(PrefItem.Toggle("Show the picture", "New videos come with their thumbnail", "Text only, which uses less data", s.noticePictures, icon = Icons.Outlined.Image) { e.set(K.noticePictures, it) })
     if (!tv) {
@@ -1160,7 +1163,7 @@ fun SettingsScreen(category: String?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
         if (com.streamtube.app.ui.LocalTelevision.current) {
-            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first().key) }
+            var open by rememberSaveable(category) { mutableStateOf(category ?: "general") }
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight()) {
                     com.streamtube.app.ui.screens.tv.TvHeader(stringResource(R.string.settings_title))
@@ -1184,7 +1187,7 @@ fun SettingsScreen(category: String?) {
             }
         } else {
             // A wide window: the list stays on the left while its page changes on the right.
-            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first().key) }
+            var open by rememberSaveable(category) { mutableStateOf(category ?: "general") }
             val list = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(list).fillMaxHeight()) { RootSettings(s, env, categories, open) { open = it } }
@@ -1215,7 +1218,7 @@ private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv
 
 /** Which categories share a card in the list. */
 private val CATEGORY_CARDS = listOf(
-    listOf("general", "about", "content", "player", "gestures", "captions", "shorts"),
+    listOf("general", "content", "player", "gestures", "captions", "shorts"),
     listOf("downloads", "engine", "bells"),
     listOf("sponsorblock", "ryd", "dearrow"),
     listOf("privacy", "backup", "network"),
@@ -1260,7 +1263,8 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     }
     AnimatedContent(query.isBlank(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settingsSearch") { browsing ->
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "account") { Spacer(Modifier.height(8.dp)); CardRow(first = true, last = true) { AccountEntry(env) } }
+            item(key = "about") { Spacer(Modifier.height(8.dp)); AboutCard(env, picked = open == "about") { onOpen("about") } }
+            item(key = "account") { Spacer(Modifier.height(16.dp)); CardRow(first = true, last = true) { AccountEntry(env) } }
             CATEGORY_CARDS.forEach { keys ->
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
@@ -1304,6 +1308,33 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 }
             }
         }
+    }
+}
+
+/** The app itself, first in Settings: its name, its version, and what there is to know about updates. */
+@Composable
+private fun AboutCard(env: SettingsEnv, picked: Boolean, onOpen: () -> Unit) {
+    val state by env.c.updater.state.collectAsState()
+    val glow = StreamTubeTheme.extra.glow
+    val ready = state.about != null
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(glow.map { it.copy(alpha = if (picked) 0.34f else 0.18f) }))
+            .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, glow.last()), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            AppLogo(premium = true, under = true)
+            Text(
+                if (ready) com.streamtube.app.ui.screens.notices.updateLine(state) else "Version ${BuildConfig.VERSION_NAME} · About and updates",
+                Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (ready) TextButton(onClick = { env.c.updater.showDialog(true) }) { Text("View") }
+        else Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -169,19 +169,44 @@ private fun Color.compositeOver(bg: Color): Color {
     return Color(red * a + bg.red * (1 - a), green * a + bg.green * (1 - a), blue * a + bg.blue * (1 - a), 1f)
 }
 
+/**
+ * Inter, drawn for screens, so that the app reads the same on every maker's phone and TV. Its cut follows the
+ * size: small text is open and sturdy, titles are finer and closer. Scripts it doesn't have come from Android.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun inter(size: Float) = androidx.compose.ui.text.font.FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
+        androidx.compose.ui.text.font.Font(
+            com.streamtube.app.R.font.inter, w,
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+                androidx.compose.ui.text.font.FontVariation.weight(w.weight), androidx.compose.ui.text.font.FontVariation.Setting("opsz", size),
+            ),
+        )
+    },
+)
+val TextFont = inter(14f)
+val TitleFont = inter(28f)
+
+private fun title(size: Float, line: Float, weight: FontWeight, spacing: Float) =
+    TextStyle(fontFamily = TitleFont, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
+private fun text(size: Float, line: Float, weight: FontWeight, spacing: Float) =
+    TextStyle(fontFamily = TextFont, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
+
+private val plain = Typography()
 val AppTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+    displayLarge = plain.displayLarge.copy(fontFamily = TitleFont), displayMedium = plain.displayMedium.copy(fontFamily = TitleFont), displaySmall = plain.displaySmall.copy(fontFamily = TitleFont),
+    headlineLarge = title(28f, 34f, FontWeight.Bold, -0.4f),
+    headlineMedium = title(24f, 30f, FontWeight.Bold, -0.3f),
+    headlineSmall = title(20f, 26f, FontWeight.Bold, -0.2f),
+    titleLarge = title(19f, 25f, FontWeight.Bold, -0.2f),
+    titleMedium = text(15.5f, 21f, FontWeight.SemiBold, -0.2f),
+    titleSmall = text(14f, 19f, FontWeight.SemiBold, -0.12f),
+    bodyLarge = text(15.5f, 22f, FontWeight.Normal, -0.14f),
+    bodyMedium = text(13.5f, 19f, FontWeight.Normal, -0.05f),
+    bodySmall = text(12f, 16f, FontWeight.Normal, 0f),
+    labelLarge = text(13.5f, 19f, FontWeight.SemiBold, -0.08f),
+    labelMedium = text(12f, 16f, FontWeight.Medium, 0f),
+    labelSmall = text(11f, 14f, FontWeight.Medium, 0.02f),
 )
 
 val AppShapes = Shapes(
@@ -308,6 +333,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
                 LocalIndication provides rememberFocusRingIndication(),
                 LocalRippleConfiguration provides TvRippleConfiguration,
                 androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+                androidx.compose.material3.LocalTextStyle provides AppTypography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = (-0.1).sp),
                 content = content,
             )
         }

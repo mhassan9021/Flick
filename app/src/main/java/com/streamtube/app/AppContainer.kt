@@ -53,13 +53,21 @@ class AppContainer(val context: Context) {
         // The other pages' icons are read once the first page is up and still.
         scope.launch(Dispatchers.Default) { settled(); com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
-        scope.launch { settled(); settings.settings.map { listOf(it.noticeEvery, it.checkUpdates, it.noticeUpdates) }.distinctUntilChanged().collect { runCatching { bells.schedule() } } }
+        scope.launch { settled(); settings.settings.map { listOf(it.noticeEvery, it.checkUpdates, it.noticeUpdates, it.updateFetch) }.distinctUntilChanged().collect { runCatching { bells.schedule() } } }
         scope.launch { settled(); settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
         com.streamtube.app.player.TvWatchNext.follow(this)
         scope.launch { settled(); downloads.pump() }
+        bells.found = { fresh -> settings.current.let { s -> if (s.dlNewUploads) downloads.enqueueAll(fresh.filter { !it.isLive }, com.streamtube.app.data.ytdlp.DownloadPlan.usual(s)) } }
+        scope.launch {
+            settled()
+            kotlinx.coroutines.flow.combine(db.subscriptions().all().map { l -> l.mapTo(HashSet()) { it.channelUrl } }, settings.settings.map { it.noticeAll }) { subs, all -> subs to all }
+                .distinctUntilChanged().collect { runCatching { bells.adopt() } }
+        }
         // A new version is offered each time the app is opened, once its first screen is up.
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { scope.launch { kotlinx.coroutines.delay(1_200); updater.opened() } }
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { scope.launch { kotlinx.coroutines.delay(1_200); updater.opened() }; looking?.cancel(); looking = scope.launch { kotlinx.coroutines.delay(1_500); bells.watch() } }
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { looking?.cancel(); looking = null }
+            private var looking: kotlinx.coroutines.Job? = null
         })
         // Keeps yt-dlp current, well after start-up so it never slows the first screen.
         scope.launch { kotlinx.coroutines.delay(20_000); if (settings.current.ytdlpFallback) runCatching { ytdlp.updateIfStale() } }
