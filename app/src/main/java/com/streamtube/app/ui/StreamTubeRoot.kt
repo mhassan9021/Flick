@@ -832,6 +832,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     )
                 }
 
+                if (!television && !overHalf && !sheet.fullscreen && !inShorts && dest != null &&
+                    !dest.hasRoute<DownloadsRoute>() && !dest.hasRoute<WebSignInRoute>()) {
+                    com.streamtube.app.ui.components.DownloadActivity(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight + miniSpace + 2.dp)
+                    )
+                }
                 SnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace +
@@ -839,10 +845,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 ) { data ->
                     val message = data.visuals.message
                     if (!television && (message == "Download started" || message.endsWith(" downloads queued"))) {
-                        // Follows the download only while this short notice is up.
-                        val rows by container.downloads.downloads.collectAsState(emptyList())
-                        val running = rows.firstOrNull()?.takeIf { it.status == com.streamtube.app.data.db.DownloadEntity.RUNNING }
-                        com.streamtube.app.ui.components.DownloadNotice(message, running?.progress) { data.performAction() }
+                        // This notice has no transfer ID. Individual progress is shown by DownloadActivity.
+                        com.streamtube.app.ui.components.DownloadNotice(message, null) { data.performAction() }
                     } else com.streamtube.app.ui.components.MessagePanel(message, data.visuals.actionLabel) { data.performAction() }
                 }
             }
