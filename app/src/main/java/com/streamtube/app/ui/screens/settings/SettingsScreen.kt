@@ -1163,7 +1163,7 @@ fun SettingsScreen(category: String?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
         if (com.streamtube.app.ui.LocalTelevision.current) {
-            var open by rememberSaveable(category) { mutableStateOf(category ?: "general") }
+            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first { it.key != "about" }.key) }
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight()) {
                     com.streamtube.app.ui.screens.tv.TvHeader(stringResource(R.string.settings_title))
@@ -1187,7 +1187,7 @@ fun SettingsScreen(category: String?) {
             }
         } else {
             // A wide window: the list stays on the left while its page changes on the right.
-            var open by rememberSaveable(category) { mutableStateOf(category ?: "general") }
+            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first { it.key != "about" }.key) }
             val list = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(list).fillMaxHeight()) { RootSettings(s, env, categories, open) { open = it } }
