@@ -29,7 +29,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -65,9 +64,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -230,7 +227,7 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
     }
     Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     if (state is UpdateState.Downloading || state is UpdateState.Installing) {
-        Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
+        Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing, state is UpdateState.Downloading && state.waiting)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val waits = state is UpdateState.Downloading && state.waiting
             Pill("Continue browsing", null, Modifier.weight(1f).remoteLands(), main = false, onClick = onLater)
@@ -246,20 +243,16 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
 
 /** The button turned into the download's progress. */
 @Composable
-private fun Filling(progress: Float, installing: Boolean) {
-    val glow = StreamTubeTheme.extra.glow
+private fun Filling(progress: Float, installing: Boolean, waiting: Boolean) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val filled = animateFloatAsState(progress.coerceIn(0f, 1f), tween(350), label = "download")
-    Column(Modifier.fillMaxWidth().height(52.dp), verticalArrangement = Arrangement.Center) {
+    val value = progress.takeIf { it.isFinite() && it > 0f && !installing }?.coerceAtMost(1f)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
-            Text(if (installing) "Installing" else "Downloading", Modifier.weight(1f), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            if (!installing) Text("${(progress * 100).toInt()}%", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(when { installing -> "Installing"; waiting -> "Waiting"; else -> "Downloading" },
+                Modifier.weight(1f), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (value != null) Text((value * 100).toInt().toString() + "%", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) }.drawBehind {
-            drawRect(ink.copy(alpha = 0.14f))
-            val w = size.width * filled.value
-            drawRoundRect(Brush.linearGradient(glow, end = androidx.compose.ui.geometry.Offset(size.width, 0f)), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-        })
+        DownloadTrack(if (waiting) value ?: 0f else value, Modifier.fillMaxWidth().height(5.dp), quiet = waiting)
     }
 }
 

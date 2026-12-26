@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.contentDescription
+import com.streamtube.app.data.update.UpdateState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -395,36 +401,69 @@ fun MessagePanel(message: String, action: String?, modifier: Modifier = Modifier
     }
 }
 
-/** "Download started": a pane with a fine line of light that grows with the file, gone again after a few moments. */
+/** A notice may show a percentage only when its caller knows which file it describes. */
 @Composable
 fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
-    val glow = StreamTubeTheme.extra.glow
-    val known = progress != null && progress > 0f
-    val at = androidx.compose.animation.core.animateFloatAsState(if (known) progress!!.coerceIn(0f, 1f) else 0f, androidx.compose.animation.core.tween(500), label = "notice")
-    val sweep = if (known) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "noticeSweep").animateFloat(
-        -0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1150)), label = "noticeSweep",
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        MessagePanel(message, "View", onAction = onView)
+        if (progress != null) DownloadTrack(progress, Modifier.padding(top = 4.dp).width(144.dp).height(3.dp))
+    }
+}
+
+/** A slim track with a soft top reflection. Only unknown, running transfers need a repeating animation. */
+@Composable
+internal fun DownloadTrack(
+    progress: Float?, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.onSurface,
+    quiet: Boolean = false, describe: Boolean = true,
+) {
+    val fraction = progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+    val at = androidx.compose.animation.core.animateFloatAsState(fraction ?: 0f, androidx.compose.animation.core.tween(280), label = "transfer")
+    val sweep = if (fraction != null) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "activity").animateFloat(
+        0f, 0.68f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1150), androidx.compose.animation.core.RepeatMode.Reverse), label = "activity",
     )
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-    OnPanel {
-        Column(Modifier.padding(horizontal = 14.dp).widthIn(max = 380.dp).panel(shape).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 11.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text(message, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                if (known) androidx.compose.material3.Text("${(progress!! * 100).toInt()}%", Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box(
-                    Modifier.pressable(onClick = onView, sink = 0.94f, corner = 18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.linearGradient(glow)).heightIn(min = 36.dp).padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) { androidx.compose.material3.Text("View", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge) }
-            }
-            // Read while drawing alone, so nothing is laid out as it moves.
-            androidx.compose.foundation.Canvas(Modifier.padding(top = 9.dp, end = 10.dp).fillMaxWidth().heightIn(min = 3.dp, max = 3.dp)) {
-                val round = androidx.compose.ui.geometry.CornerRadius(size.height)
-                drawRoundRect(track, cornerRadius = round)
-                val s = sweep?.value ?: 0f
-                val from = if (known) 0f else size.width * s.coerceAtLeast(0f)
-                val to = if (known) size.width * at.value else size.width * (s + 0.35f).coerceAtMost(1f)
-                if (to > from) drawRoundRect(Brush.horizontalGradient(glow), androidx.compose.ui.geometry.Offset(from, 0f), androidx.compose.ui.geometry.Size(to - from, size.height), round)
-            }
+    val colors = if (quiet) listOf(ink, ink) else if (LocalTelevision.current) TvLight else StreamTubeTheme.extra.glow
+    val range = when {
+        !describe -> Modifier
+        fraction == null -> Modifier.progressSemantics()
+        else -> Modifier.progressSemantics(fraction)
+    }
+    Box(modifier.then(range).clip(androidx.compose.foundation.shape.CircleShape).drawWithCache {
+        val shine = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent, Color.Black.copy(alpha = 0.08f)))
+        val accent = Brush.horizontalGradient(colors)
+        val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        onDrawBehind {
+            drawRect(ink.copy(alpha = 0.16f))
+            val length = if (sweep != null) 0.32f else at.value
+            val start = sweep?.value ?: 0f
+            val origin = androidx.compose.ui.geometry.Offset(size.width * (if (rtl) 1f - start - length else start), 0f)
+            val fill = androidx.compose.ui.geometry.Size(size.width * length, size.height)
+            if (length > 0f) drawRoundRect(accent, origin, fill, radius)
+            drawRect(shine)
+        }
+    })
+}
+
+/** Passive, per-file indicators. They never request input or alter the navigation bar's layout. */
+@Composable
+internal fun DownloadActivity(modifier: Modifier) {
+    val c = com.streamtube.app.ui.LocalContainer.current
+    val rows = remember(c) { c.db.downloads().transfers() }.collectAsState(emptyList()).value
+    val update = c.updater.state.collectAsState().value as? UpdateState.Downloading
+    if (rows.isEmpty() && update == null) return
+    Row(modifier.width(144.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)).padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in rows) androidx.compose.runtime.key(row.id) {
+            val saving = row.status == com.streamtube.app.data.db.DownloadEntity.MERGING
+            val label = if (saving) "Saving " else "Downloading "
+            DownloadTrack(row.progress.takeIf { !saving && it > 0f },
+                Modifier.weight(1f).height(3.dp).semantics { contentDescription = label + row.title })
+        }
+        if (update != null) {
+            val label = if (update.waiting) "App update waiting for connection" else "Downloading app update"
+            DownloadTrack(update.progress.takeIf { update.waiting || it > 0f },
+                Modifier.weight(1f).height(3.dp).semantics { contentDescription = label }, quiet = update.waiting)
         }
     }
 }
