@@ -5,7 +5,7 @@
 <p align="center"><strong>Version 2.0.12</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a> &nbsp; · &nbsp; <a href="https://x.com/xskysharma">X (Twitter)</a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.13/BBM-Tube-Android-TV-2.0.13.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Setup-2.0.12.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.12"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Android-TV-2.0.13.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Setup-2.0.12.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.12"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
@@ -53,7 +53,7 @@ Connect both devices to the same trusted Wi-Fi. Open the QR button at the top, s
 | Download | Best for |
 | --- | --- |
 | [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.13/BBM-Tube-Android-TV-2.0.13.apk) | Android TV and Google TV with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Android-TV-2.0.13.apk) | Android TV and Google TV with Android 8 or later |
 | [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Setup-2.0.12.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
 | [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12-Windows-ARM64-portable.zip) | Running without installing |
 | [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/bbm-tube_2.0.12_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
