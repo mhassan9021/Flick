@@ -115,7 +115,7 @@ internal fun updateLine(state: UpdateState): String = when (state) {
     UpdateState.UpToDate -> "You have the newest version"
     is UpdateState.Available -> "Version ${state.release.version} is out"
     is UpdateState.Downloading -> when {
-        state.waiting -> "Queued · Waiting for network or retry"
+        state.waiting -> "Waiting for Wi-Fi or a connection"
         state.progress >= 1f -> "Verifying download and signature…"
         else -> "${(state.progress * 100 + .5f).toInt()}% · ${(state.release.apkSize * state.progress / 1_048_576).toInt()} of ${state.release.apkSize / 1_048_576} MB"
     }
@@ -288,7 +288,7 @@ private fun UpdateStrip() {
                 is UpdateState.Ready -> Act("Install", main = true) { c.updater.install(release) }
                 is UpdateState.Available -> Act("View", main = true) { c.updater.showDialog(true) }
                 is UpdateState.Error -> Act("Try again", main = true) { c.updater.fetch(release) }
-                is UpdateState.Downloading -> Act("Pause") { c.updater.stop() }
+                is UpdateState.Downloading -> { if ((state as? UpdateState.Downloading)?.waiting == true) Act("Now", main = true) { c.updater.fetch(release) }; Act("Pause") { c.updater.stop() } }
                 else -> Unit
             }
         }

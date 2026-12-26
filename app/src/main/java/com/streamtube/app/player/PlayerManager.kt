@@ -256,19 +256,11 @@ class PlayerManager(
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     private var equaliser: Equaliser? = null
     private var lastSavedAt = 0L
+    /** The picture goes on without sound, as during a call. */
+    private var muted = false
 
     init {
-        if (!television) scope.launch {
-            var muted = false
-            calls.silent.collect { next ->
-                if (next != muted) {
-                    muted = next
-                    if (next && C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes) player.pause()
-                    player.applySilentVideo(next)
-                    if (next && _state.value.audioOnly) setAudioOnly(false)
-                }
-            }
-        }
+        if (!television) scope.launch { calls.silent.collect { applyCallMode() } }
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -364,12 +356,13 @@ class PlayerManager(
                 trackSelector.parameters = trackSelector.buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                     .build()
+                applyCallMode()
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
                 // A TV keeps playing only in its small window: nothing on it would show the sound's controls.
-                val background = !television && !calls.silent.value && (settings.current.backgroundPlay || keepInBackground)
+                val background = !television && !muted && (settings.current.backgroundPlay || keepInBackground)
                 if (!inPictureInPicture && !background) {
                     // What is still loading must not start once nobody is there.
                     heldAway = true
@@ -401,6 +394,20 @@ class PlayerManager(
     /** Drops video decoding while playing in the background, so the sound stays smooth and the battery lasts. */
     private val idle = android.os.Handler(android.os.Looper.getMainLooper())
     private val letGo = Runnable { if (heldAway && !inPictureInPicture) dropPicture() }
+
+    /**
+     * During a call a picture on the screen goes on without sound. Whoever only listens is left to Android, which
+     * pauses for the call and lets the sound come back after it.
+     */
+    private fun applyCallMode() {
+        if (television) return
+        val listening = C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes || _state.value.audioOnly
+        val next = calls.silent.value && (muted || calls.manual.value || !listening)
+        if (next == muted) return
+        muted = next
+        player.applySilentVideo(next)
+        if (next && _state.value.audioOnly) setAudioOnly(false)
+    }
 
     fun dropPicture() {
         trackSelector.parameters = trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
@@ -548,11 +555,13 @@ class PlayerManager(
                 current = video, details = null, loading = true, error = null, ended = false, offline = false,
                 note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
                 audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0, renderedSize = null,
-                audioOnly = s.audioOnly && (television || !calls.silent.value), loop = it.loop || (s.loop && it.current == null),
+                audioOnly = s.audioOnly && !muted, loop = it.loop || (s.loop && it.current == null),
                 selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(), tooLarge = emptyList(),
             )
         }
         stepped = 0
+        smooth.reset()
+        applyCallMode()
         player.stop()
         player.clearMediaItems()
         _progress.value = Progress(durationMs = video.durationSec * 1000)
@@ -766,7 +775,7 @@ class PlayerManager(
         val onDash = d != null && d.isLive && !liveHls && d.dashUrl != null && d.hlsUrl != null
         // Refused outright, before a single frame: play HLS at once. The addresses in hand are still good.
         if (d != null && onDash && !liveDashPlayed && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-            dashRefused = true
+            if ((error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode == 403) dashRefused = true
             liveHls = true
             prepare(d, 0, player.playWhenReady)
             return
@@ -928,7 +937,7 @@ class PlayerManager(
     }
 
     fun setAudioOnly(audioOnly: Boolean) {
-        if (audioOnly && !television && calls.silent.value) return
+        if (audioOnly && muted) return
         val d = _state.value.details ?: run { _state.update { it.copy(audioOnly = audioOnly) }; return }
         if (d.isLive) return
         val pos = player.currentPosition
@@ -936,6 +945,7 @@ class PlayerManager(
         _state.update { it.copy(audioOnly = audioOnly) }
         prepare(d, pos)
         player.playWhenReady = playing
+        applyCallMode()
     }
 
     fun setSleepTimer(minutes: Int) {
@@ -1042,7 +1052,8 @@ class PlayerManager(
             )
         }
         // Source recovery and live manifest changes can replace the group behind an override.
-        if (qualities.isNotEmpty()) selectVideoTrack(_state.value.selectedQuality, tracks)
+        // Not while only the sound plays: nothing says then which codec was playing.
+        if (qualities.isNotEmpty() && C.TRACK_TYPE_VIDEO !in trackSelector.parameters.disabledTrackTypes) selectVideoTrack(_state.value.selectedQuality, tracks)
     }
 
     private fun audioLabel(f: Format): String {

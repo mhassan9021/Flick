@@ -22,6 +22,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 - **Updates that finish by themselves.** A new version downloads in the background on Wi-Fi, carries on after you close the app and takes up a broken download where it stopped. You only confirm the installation.
 - **Update error fixed on Android 9 and 10.** These devices could answer "The update isn't signed with this app's key" although the file was right. See the note under the downloads.
 - **The quality you choose stays.** 1440p, 2160p and 4320p are no longer lowered behind your back. When a device can't decode a size, the quality menu says so.
+- **Search goes on.** Results no longer stop after the first few videos when these already fit the screen, on phones, TV, Windows and Linux.
 - **New videos, fast.** Every channel you subscribe to now has its bell on. The app looks as soon as you open it and every few minutes while it is open. **Settings → Notifications** has the switches.
 - **Glass on every thumbnail.** A fine glass edge frames each picture. It lights up when you press it, point at it or reach it with the remote.
 - **Downloads at the top of Home.** A short notice shows the progress as a thin line, then goes away. It no longer covers Search and Voice.

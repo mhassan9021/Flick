@@ -114,11 +114,12 @@ fun TransferPanel(code: String? = null, onDismiss: () -> Unit) {
 private fun Parts(parts: List<Pair<String, ImageVector>>, chosen: Int, modifier: Modifier, onChoose: (Int) -> Unit) {
     val glow = StreamTubeTheme.extra.glow
     val at by androidx.compose.animation.core.animateFloatAsState(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 460f), label = "part")
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { it > 1.25f || it > 1.05f && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 370 }
     Row(
         modifier.fillMaxWidth().height(50.dp).capsule().drawBehind {
             val gap = 4.dp.toPx(); val w = (size.width - gap * 2) / parts.size
-            drawRoundRect(Brush.linearGradient(glow, Offset(gap + w * at, 0f), Offset(gap + w * (at + 1), size.height)), Offset(gap + w * at, gap), Size(w, size.height - gap * 2), androidx.compose.ui.geometry.CornerRadius(size.height))
+            val left = gap + w * (if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) parts.size - 1 - at else at)
+            drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left, gap), Size(w, size.height - gap * 2), androidx.compose.ui.geometry.CornerRadius(size.height))
         }.padding(4.dp).selectableGroup(),
     ) {
         parts.forEachIndexed { i, (label, icon) ->
@@ -128,7 +129,10 @@ private fun Parts(parts: List<Pair<String, ImageVector>>, chosen: Int, modifier:
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!large) Icon(icon, null, Modifier.padding(end = 7.dp).size(18.dp), tint = ink)
-                Text(label, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                androidx.compose.foundation.text.BasicText(
+                    label, style = MaterialTheme.typography.labelLarge.copy(color = ink), maxLines = 1, softWrap = false,
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.5.sp),
+                )
             }
         }
     }
@@ -182,7 +186,7 @@ private fun Backups() {
             PanelButton({
                 whole = null
                 work("Restoring\u2026") {
-                    val r = com.streamtube.app.data.backup.FullBackup.restore(com.streamtube.app.ui.screens.settings.readText(context, from), c.db, c.settings)
+                    val r = com.streamtube.app.data.backup.FullBackup.restore(com.streamtube.app.ui.screens.settings.readText(context, from), c.db, c.settings, c.bells::seen)
                     c.bells.schedule()
                     "${channels(r.subscriptions)}, ${r.history} history entries and ${r.playlists} playlists came back"
                 }

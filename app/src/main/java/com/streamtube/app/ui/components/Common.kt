@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.streamtube.app.ui.FocusSurface
 import com.streamtube.app.ui.theme.StreamTubeTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -249,32 +251,36 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     }
 }
 
-/** Calls [onLoadMore] when the list is within a few items of its end. */
 @Composable
-fun LazyListState.OnNearEnd(buffer: Int = 5, onLoadMore: () -> Unit) {
-    val latest by rememberUpdatedState(onLoadMore)
-    val near by remember {
-        derivedStateOf {
-            val info = layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 1 - buffer
-        }
-    }
-    LaunchedEffect(this) { snapshotFlow { near }.distinctUntilChanged().filter { it }.collect { latest() } }
-}
+fun LazyListState.OnNearEnd(buffer: Int = 5, onLoadMore: () -> Unit) =
+    NearEnd(this, buffer, { layoutInfo.totalItemsCount }, { layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }, onLoadMore)
 
 @Composable
-fun LazyGridState.OnNearEnd(buffer: Int = 6, onLoadMore: () -> Unit) {
+fun LazyGridState.OnNearEnd(buffer: Int = 6, onLoadMore: () -> Unit) =
+    NearEnd(this, buffer, { layoutInfo.totalItemsCount }, { layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }, onLoadMore)
+
+/**
+ * Asks for more near the end of a list, and again as long as the end stays in sight: a page may be short, or
+ * hidden by the filters, and nobody can scroll a list that doesn't fill the screen. Pages in a row that bring
+ * nothing to see are limited; scrolling away and back starts anew.
+ */
+@Composable
+private fun NearEnd(list: Any, buffer: Int, total: () -> Int, last: () -> Int, onLoadMore: () -> Unit) {
     val latest by rememberUpdatedState(onLoadMore)
-    val near by remember {
-        derivedStateOf {
-            val info = layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 1 - buffer
+    LaunchedEffect(list) {
+        var most = 0
+        var idle = 0
+        snapshotFlow { total().let { n -> n to (n > 0 && last() >= n - 1 - buffer) } }.distinctUntilChanged().collectLatest { (n, near) ->
+            // New results take a frame or two to be laid out; asked before that, a page too many would come.
+            delay(60)
+            // The row that says "loading" comes and goes, and counts for nothing.
+            if (!near || n > most + 1) idle = 0
+            most = maxOf(most, n)
+            if (near && idle++ < NEAR_END_TRIES) latest()
         }
     }
-    LaunchedEffect(this) { snapshotFlow { near }.distinctUntilChanged().filter { it }.collect { latest() } }
 }
+private const val NEAR_END_TRIES = 12
 
 /**
  * Pull to refresh whose spinner shows below the screen's top bar (which overlays the list), and

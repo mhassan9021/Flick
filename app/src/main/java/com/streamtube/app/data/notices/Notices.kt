@@ -64,14 +64,15 @@ class Notices(private val context: Context, private val db: AppDatabase, private
     }
 
     /** New uploads, with the channel each came from. One is a card of its own; several make one sound together. */
-    suspend fun videos(found: List<Pair<VideoItem, String>>) {
-        if (found.isEmpty()) return
+    suspend fun videos(found: List<Pair<VideoItem, String>>): List<VideoItem> {
+        if (found.isEmpty()) return emptyList()
         val s = settings.current
         val fresh = found.map { (v, from) ->
             Notice("v:" + v.id, Notice.VIDEO, v.title, from.ifBlank { v.channelName }, v.thumbnail, v.url, v.channelUrl, v.uploadedAt ?: System.currentTimeMillis()) to v
         }.filter { (n, _) -> db.notices().add(n) }
         db.notices().trim(KEEP)
-        if (!s.noticeVideos || !allowed()) return
+        val told = fresh.map { it.second }
+        if (!s.noticeVideos || !allowed()) return told
         channels(context)
         val several = fresh.size > 1
         fresh.takeLast(8).forEach { (n, v) ->
@@ -99,6 +100,7 @@ class Notices(private val context: Context, private val db: AppDatabase, private
             .setContentTitle("New videos").setContentText(fresh.joinToString(", ") { it.first.text }.take(120))
             .setStyle(NotificationCompat.InboxStyle().also { style -> fresh.takeLast(6).forEach { style.addLine("${it.first.text}: ${it.first.title}") } })
             .setContentIntent(open(CENTRE, null)))
+        return told
     }
 
     /** A download that ended. [note] says what is unusual about it, or why it failed. */

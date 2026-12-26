@@ -34,6 +34,7 @@ class Pager<T>(
     val state: StateFlow<ListState<T>> = _state.asStateFlow()
     private var next: Page? = null
     private var job: Job? = null
+    private var failedAt = 0L
 
     fun load(refresh: Boolean = false) {
         if (!refresh && (_state.value.loaded || _state.value.loading)) return
@@ -58,12 +59,22 @@ class Pager<T>(
     fun loadMore() {
         val s = _state.value
         val page = next
-        if (s.loading || s.refreshing || s.loadingMore || s.endReached || page == null || s.moreError != null) return
-        _state.update { it.copy(loadingMore = true) }
+        if (s.loading || s.refreshing || s.loadingMore || s.endReached || page == null) return
+        // After an error the list tries again by itself when somebody comes back to its end, but not at once.
+        if (s.moreError != null && System.nanoTime() - failedAt < 5_000_000_000L) return
+        _state.update { it.copy(loadingMore = true, moreError = null) }
         job = scope.launch {
             try {
-                val r = more(page)
+                var r = again { more(page) }
                 next = r.nextPage
+                // A page of nothing but what is here already is no reason to stop.
+                val here = _state.value.items.mapTo(HashSet(), dedupeKey)
+                var empty = 0
+                while (r.items.all { dedupeKey(it) in here } && r.nextPage != null && Page.isValid(r.nextPage) && empty++ < 4) {
+                    val from = r.nextPage!!
+                    r = again { more(from) }
+                    next = r.nextPage
+                }
                 _state.update {
                     val keys = it.items.map(dedupeKey).toHashSet()
                     it.copy(
@@ -75,9 +86,16 @@ class Pager<T>(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failedAt = System.nanoTime()
                 _state.update { it.copy(loadingMore = false, moreError = describe(e)) }
             }
         }
+    }
+
+    /** A connection that drops for a moment isn't worth a word. */
+    private suspend fun again(page: suspend () -> PagedResult<T>): PagedResult<T> {
+        for (pause in longArrayOf(400, 1_500)) try { return page() } catch (e: java.io.IOException) { kotlinx.coroutines.delay(pause) }
+        return page()
     }
 
     fun retryMore() {

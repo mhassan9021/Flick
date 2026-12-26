@@ -78,7 +78,7 @@ class NoticesTest {
             assertEquals("only the new one", setOf(b), bells())
             c.library.unsubscribe(b); c.bells.adopt()
             assertEquals("gone with its channel", emptySet<String>(), bells())
-            c.settings.set(K.noticeAll, false); c.library.subscribe(b, "B", null); c.bells.adopt()
+            c.settings.set(K.noticeAll, false); until { !c.settings.current.noticeAll }; c.library.subscribe(b, "B", null); c.bells.adopt()
             assertEquals("not when it is switched off", emptySet<String>(), bells())
         } finally {
             c.settings.set(K.noticeAll, true); c.library.unsubscribe(a); c.library.unsubscribe(b); c.bells.adopt()

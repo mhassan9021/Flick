@@ -52,8 +52,8 @@ object YtDlpDetails {
             isShort = false,
             hlsUrl = furthestBack(manifests("m3u8")),
             dashUrl = manifests("http_dash_segments").firstOrNull().takeIf { live },
-            // Only MP4: its index is easy to find, and it carries H.264 up to 1080p and AV1 above.
-            videoStreams = direct.filter { vcodec(it) != null && acodec(it) == null && J.str(it["ext"]) == "mp4" }.mapNotNull(::stream),
+            // MP4 carries H.264 up to 1080p and AV1 above; VP9 in WebM is what most TVs decode in 4K.
+            videoStreams = direct.filter { vcodec(it) != null && acodec(it) == null && (J.str(it["ext"]) == "mp4" || J.str(it["ext"]) == "webm" && vcodec(it).orEmpty().let { c -> c == "vp9" || c.startsWith("vp09.00") }) }.mapNotNull(::stream),
             audioStreams = direct.filter { vcodec(it) == null && acodec(it) != null && J.str(it["ext"]) == "m4a" }.mapNotNull(::stream),
             muxedStreams = direct.filter { vcodec(it) != null && acodec(it) != null }.mapNotNull(::stream),
             chapters = J.arr(r["chapters"]).mapNotNull { c ->
@@ -81,7 +81,7 @@ object YtDlpDetails {
         return MediaStream(
             url = url,
             itag = J.str(f["format_id"])?.takeWhile(Char::isDigit)?.toIntOrNull() ?: return null,
-            mimeType = if (video != null) "video/mp4" else "audio/mp4",
+            mimeType = if (video == null) "audio/mp4" else if (J.str(f["ext"]) == "webm") "video/webm" else "video/mp4",
             codec = video ?: audio ?: return null,
             bitrate = ((J.double(f["tbr"]) ?: 0.0) * 1000).toInt(),
             width = J.long(f["width"])?.toInt() ?: 0,
@@ -117,7 +117,7 @@ object YtDlpDetails {
     private suspend fun indexed(s: MediaStream): MediaStream = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(s.url).header("Range", "bytes=0-8191").header("User-Agent", Http.BROWSER_UA).build()
         val head = Http.mediaClient.newCall(req).execute().use { r -> if (r.isSuccessful) r.peekBody(8192).bytes() else return@withContext s }
-        val i = Mp4Index.find(head) ?: return@withContext s
+        val i = Mp4Index.find(head) ?: Mp4Index.webm(head) ?: return@withContext s
         s.copy(initStart = 0, initEnd = i.initEnd, indexStart = i.indexStart, indexEnd = i.indexEnd)
     }
 }
@@ -141,6 +141,33 @@ data class Mp4Index(val initEnd: Int, val indexStart: Int, val indexEnd: Int) {
                 pos += size
             }
             return null
+        }
+
+        /** The same for WebM: the header ends where its table of cues begins, which YouTube puts before the picture. */
+        fun webm(h: ByteArray): Mp4Index? {
+            var p = 0
+            fun number(id: Boolean): Long {
+                val first = h[p].toInt() and 0xFF
+                val n = Integer.numberOfLeadingZeros(first) - 23
+                if (n !in 1..8) throw IndexOutOfBoundsException()
+                var v = (if (id) first else first and (0xFF shr n)).toLong()
+                for (k in 1 until n) v = (v shl 8) or (h[p + k].toLong() and 0xFF)
+                p += n
+                return v
+            }
+            try {
+                while (true) {
+                    val at = p
+                    val id = number(true)
+                    val size = number(false)
+                    when (id) {
+                        0x18538067L -> Unit // the segment: look inside
+                        0x1C53BB6BL -> return Mp4Index(at - 1, at, (p + size - 1).toInt())
+                        0x1F43B675L -> return null
+                        else -> { if (size > h.size - p) return null; p += size.toInt() }
+                    }
+                }
+            } catch (_: IndexOutOfBoundsException) { return null }
         }
 
         private fun u32(b: ByteArray, at: Int): Long =

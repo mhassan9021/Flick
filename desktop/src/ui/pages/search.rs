@@ -16,7 +16,8 @@ pub struct SearchPage {
     continuation: Option<String>,
     loading_more: bool,
     more_failed: bool,
-    last_load_more_top: usize,
+    /// pages in a row that brought nothing to see
+    idle_pages: usize,
     scroll: ListState,
     rows: Arc<Vec<SearchRow>>,
     rows_settings: Option<Arc<store::Settings>>,
@@ -55,7 +56,7 @@ impl SearchPage {
             continuation: None,
             loading_more: false,
             more_failed: false,
-            last_load_more_top: 0,
+            idle_pages: 0,
             scroll: ListState::new(0, ListAlignment::Top, px(240.)),
             rows: Arc::default(),
             rows_settings: None,
@@ -71,7 +72,7 @@ impl SearchPage {
         self.continuation = None;
         self.loading_more = false;
         self.more_failed = false;
-        self.last_load_more_top = 0;
+        self.idle_pages = 0;
         self.scroll.reset(0);
         self.rows = Arc::default();
         self.rows_settings = None;
@@ -109,7 +110,7 @@ impl SearchPage {
         };
         self.loading_more = true;
         self.more_failed = false;
-        self.last_load_more_top = self.scroll.logical_scroll_top().item_ix;
+        self.idle_pages += 1;
         let serial = self.serial;
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::search_continue(&tok)).await;
@@ -238,12 +239,16 @@ impl Render for SearchPage {
         let available = content_width(cx);
         let width = available.min(px(1280.));
         let thumb_w = if width < px(900.) { px(240.).min(width * 0.45) } else { px(360.) };
+        let rows_before = self.rows.len();
         let rows_changed = self.sync_rows(&store::settings_snapshot());
         let geometry = (available, window.rem_size());
         let resized = self.row_geometry != geometry;
         self.row_geometry = geometry;
-        // A page with no new visible rows must wait for scroll progress before fetching again.
-        let scrolled = self.scroll.logical_scroll_top().item_ix > self.last_load_more_top;
+        // Results that don't fill the window can't be scrolled, so the next page never waits for that.
+        // Only pages in a row that bring nothing to see are limited.
+        if self.rows.len() > rows_before {
+            self.idle_pages = 0;
+        }
         if resized {
             self.scroll.remeasure();
         }
@@ -260,7 +265,7 @@ impl Render for SearchPage {
         } else if self.continuation.is_some()
             && !self.loading_more
             && !self.more_failed
-            && scrolled
+            && self.idle_pages < 12
             && near_bottom(&self.scroll, 900.0)
         {
             cx.defer_in_entity(Self::load_more);

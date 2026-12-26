@@ -263,8 +263,12 @@ object FullBackup {
         return json.encodeToString(BackupFile.serializer(), file)
     }
 
-    suspend fun restore(text: String, db: AppDatabase, settings: SettingsRepository): RestoreResult {
+    suspend fun restore(text: String, db: AppDatabase, settings: SettingsRepository, seen: (List<String>) -> Unit = { }): RestoreResult {
         val f = parse(text)
+        // Settings first: they say whether the channels that follow get their bell by themselves.
+        val restoredSettings = f.settings.isNotEmpty()
+        if (restoredSettings) settings.restore(decodeSettings(f.settings))
+        if (f.bells.isNotEmpty()) seen(f.subscriptions.map { it.url })
         val newSubs = db.subscriptions().insertAll(f.subscriptions.map {
             Subscription(it.url, it.id, it.name, it.avatar, subscribedAt = it.at.takeIf { at -> at > 0 } ?: System.currentTimeMillis())
         }).count { it != -1L }
@@ -286,8 +290,6 @@ object FullBackup {
         f.searches.forEach { db.misc().addSearch(SearchQuery(it)) }
         f.blocked.forEach { db.misc().block(BlockedChannel(it.url, it.name)) }
         if (f.bells.isNotEmpty()) db.bells().addAll(f.bells.map { Bell(it.url, it.name) })
-        val restoredSettings = f.settings.isNotEmpty()
-        if (restoredSettings) settings.restore(decodeSettings(f.settings))
         return RestoreResult(newSubs, f.history.size, lists, restoredSettings)
     }
 }

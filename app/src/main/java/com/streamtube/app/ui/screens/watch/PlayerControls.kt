@@ -266,17 +266,18 @@ fun PlayerControls(
                                 manager.seekBy(if (side == SeekSide.Back) -stepMs else stepMs)
                                 seekAmount += gestureSeconds; seekTick++
                             }
-                            quick && pendingTap?.isActive == true -> {
+                            quick && pendingTap?.isActive == true && (side == null || gestureSeconds > 0) -> {
                                 pendingTap?.cancel()
                                 if (side == null) {
                                     manager.togglePlay(); visible = true; interaction++
-                                } else if (gestureSeconds > 0) {
+                                } else {
                                     manager.seekBy(if (side == SeekSide.Back) -stepMs else stepMs)
                                     seekSide = side; seekAmount = gestureSeconds; seekTick++
                                     visible = false
                                 }
                             }
                             else -> {
+                                pendingTap?.cancel()
                                 seekSide = null
                                 pendingTap = tapScope.launch {
                                     delay(viewConfiguration.doubleTapTimeoutMillis)

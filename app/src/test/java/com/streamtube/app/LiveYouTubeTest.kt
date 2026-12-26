@@ -42,6 +42,19 @@ class LiveYouTubeTest {
         assertTrue("suggestions $sugg", sugg.isNotEmpty())
     }
 
+    /** Page after page of a search, as somebody who scrolls gets them. */
+    @Test fun searchGoesOn() = runBlocking {
+        for (q in listOf("arijit singh", "bhajan", "news")) for (f in listOf(SearchFilter.All, SearchFilter.Videos)) {
+            val first = c.youtube.search(q, f)
+            val seen = first.items.map { it.key }.toMutableSet()
+            val sizes = mutableListOf(seen.size)
+            var next = first.nextPage
+            repeat(3) { val r = c.youtube.searchMore(q, f, next ?: return@repeat); r.items.forEach { seen += it.key }; next = r.nextPage; sizes += seen.size }
+            println("SEARCH $q $f $sizes")
+            assertTrue("$q $f: $sizes", sizes.size == 4 && sizes.last() >= 40)
+        }
+    }
+
     @Test fun videoStreamsBuildAPlayableManifest() = runBlocking {
         val d = c.youtube.video(popular)
         assertEquals(popular, d.id)

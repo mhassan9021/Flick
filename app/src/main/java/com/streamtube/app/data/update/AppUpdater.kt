@@ -127,6 +127,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     /** Android's question about an install that came while the app was away. */
     private var question: Intent? = null
     private var lookedAt = 0L
+    /** Android's question is on the screen, or was: it may be left without an answer. */
+    private var asked = false
+    private fun backToReady() { asked = false; (_state.value as? UpdateState.Installing)?.let { _state.value = UpdateState.Ready(it.release) } }
 
     /**
      * The quiet check each time the app is opened, so a new version is offered straight away. Coming
@@ -136,8 +139,10 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         question?.let { q ->
             question = null
             notices.installAsked()
-            if (_state.value is UpdateState.Installing) { runCatching { context.startActivity(q) }; return }
+            if (_state.value is UpdateState.Installing) { runCatching { context.startActivity(q) }.onFailure { backToReady() }; return }
         }
+        // Back here without an answer: the button to install is offered again.
+        if (asked) backToReady()
         waiting?.let { r ->
             waiting = null
             if (context.packageManager.canRequestPackageInstalls()) { install(r); return }
@@ -170,18 +175,18 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             if (found == null) {
                 withContext(Dispatchers.IO) { dir.deleteRecursively() }
                 notices.upToDate()
-                _state.value = UpdateState.UpToDate
+                _state.compareAndSet(UpdateState.Checking, UpdateState.UpToDate)
                 return
             }
             val here = withContext(Dispatchers.IO) { isHere(found) }
             val s = settings.current
             when {
-                here -> { _state.value = UpdateState.Ready(found); notices.update(found.version, ready = true) }
+                here -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Ready(found)); notices.update(found.version, ready = true) }
                 // Left halfway, by a restart of the phone say: the worker is at it already.
-                atWork() -> { _state.value = UpdateState.Downloading(found, withContext(Dispatchers.IO) { have(found) }); return }
+                atWork() -> { val got = withContext(Dispatchers.IO) { have(found) }; _state.compareAndSet(UpdateState.Checking, UpdateState.Downloading(found, got, waiting = true)); return }
                 // On mobile data it is offered instead of waiting unseen for Wi-Fi: "Update" there means now.
                 !manual && bySelf(s.updateFetch, metered()) -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
-                else -> { _state.value = UpdateState.Available(found); notices.update(found.version, ready = false) }
+                else -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Available(found)); notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
             else if (!putOff(found.version) && settings.current.noticeUpdates &&
@@ -195,13 +200,17 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             if (_state.value is UpdateState.Checking) _state.value = before
             throw e
         } catch (e: Exception) {
-            _state.value = if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else before
+            // Without a connection, a file that is here and checked can still be installed.
+            val kept = if (before is UpdateState.Idle) withContext(Dispatchers.IO) { kept() } else null
+            _state.compareAndSet(UpdateState.Checking, if (kept != null) UpdateState.Ready(kept) else if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else before)
         }
     }
 
     /** Starts the download, or goes on with it, and leaves the user to what they were doing. */
     fun fetch(release: AppRelease, wifiOnly: Boolean = false) {
-        if (busy && _state.value !is UpdateState.Checking) return
+        val now = _state.value
+        // One that waits, for Wi-Fi say, starts at once when somebody asks for it.
+        if (busy && now !is UpdateState.Checking && !(now is UpdateState.Downloading && now.waiting)) return
         _state.value = UpdateState.Downloading(release, 0f, waiting = true)
         _dialog.value = false
         val work = OneTimeWorkRequestBuilder<UpdateWorker>()
@@ -250,12 +259,14 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     internal suspend fun bring(given: AppRelease, stopped: () -> Boolean, onProgress: suspend (Float) -> Unit) {
         // The worker's copy has no notes; the one the user was shown does.
         val release = _state.value.about?.takeIf { it.sha256 == given.sha256 } ?: given
+        if (compareVersions(given.version, BuildConfig.VERSION_NAME) <= 0) { _state.value = UpdateState.UpToDate; return }
         _state.value = UpdateState.Downloading(release, have(release))
         withContext(Dispatchers.IO) {
             if (release.apkSize !in 1..MAX_SIZE) error("Invalid update size")
             dir.mkdirs()
             dir.listFiles()?.filter { it != part(release) && it != done(release) }?.forEach { it.deleteRecursively() }
             if (!isHere(release)) {
+                if (dir.usableSpace < release.apkSize - part(release).length() + 16L * 1024 * 1024) error("Not enough free space for the update. Free about ${release.apkSize / 1_048_576 + 16} MB and try again")
                 var shown = -1
                 pull(Http.mediaClient, release.apkUrl, release.apkSize, release.sha256, part(release), stopped) { got ->
                     val pct = (got * 100 / release.apkSize).toInt()
@@ -273,6 +284,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             }
         }
         if (stopped()) throw CancellationException("paused")
+        withContext(Dispatchers.IO) { runCatching { File(dir, KEPT).writeText(listOf(release.version, release.apkName, release.apkUrl, release.apkSize, release.sha256).joinToString("\n")) } }
         _state.value = UpdateState.Ready(release)
         notices.update(release.version, ready = true)
         // Shown now, or when the app is opened next; never over a video.
@@ -296,6 +308,12 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         _state.value = UpdateState.Error(e.message ?: "The update couldn't be downloaded", _state.value.about ?: given)
     }
 
+    /** The checked download, known without asking GitHub. */
+    private fun kept(): AppRelease? = runCatching {
+        val (version, name, url, size, sha) = File(dir, KEPT).readLines()
+        AppRelease(version, "", name, url, size.toLong(), sha).takeIf { isHere(it) && compareVersions(version, BuildConfig.VERSION_NAME) > 0 }
+    }.getOrNull()
+
     private fun part(r: AppRelease) = File(dir, "${r.sha256.take(16)}.part")
     private fun done(r: AppRelease) = File(dir, "${r.sha256.take(16)}.apk")
     private fun isHere(r: AppRelease) = done(r).length() == r.apkSize
@@ -314,6 +332,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow BBM-Tube to install apps in Android's settings, then try again", release) }
             return
         }
+        asked = false
         _state.value = UpdateState.Installing(release)
         scope.launch {
             try {
@@ -334,14 +353,16 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     /** Android wants a yes for the install. It only lets an app that is in front open that question. */
     internal fun ask(q: Intent) {
         q.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Notices.inFront()) runCatching { context.startActivity(q) } else { question = q; notices.askToInstall(q) }
+        asked = true
+        if (Notices.inFront()) runCatching { context.startActivity(q) }.onFailure { backToReady() } else { question = q; notices.askToInstall(q) }
     }
 
     /** Android's answer about an install; success restarts the app, so only the rest gets here. */
     internal fun installFailed(message: String?, cancelled: Boolean) {
         question = null
         notices.installAsked()
-        val release = (_state.value as? UpdateState.Installing)?.release
+        asked = false
+        val release = _state.value.about
         _state.value = if (cancelled && release != null) UpdateState.Ready(release)
         else UpdateState.Error(message ?: "Android couldn't install the update", release)
     }
@@ -402,6 +423,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     companion object {
         private const val WORK = "app-update"
+        private const val KEPT = "ready.txt"
         private const val DAY = 24 * 60 * 60_000L
         private const val MAX_SIZE = 512L * 1024 * 1024
 
@@ -440,6 +462,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                             while (true) {
                                 if (stopped()) throw CancellationException("stopped")
                                 val n = input.read(buf)
+                                if (stopped()) throw CancellationException("stopped")
                                 if (n < 0) break
                                 if (n > size - have) { part.delete(); error("Update exceeds its expected size") }
                                 out.write(buf, 0, n)
@@ -575,7 +598,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             updater.cutOff()
             throw e
         } catch (e: IOException) {
-            if (runAttemptCount < 20) { updater.held(); Result.retry() } else { updater.failed(e, release); Result.failure() }
+            // Android counts every start, also after Wi-Fi came back or the phone was restarted: no number of them is the last.
+            updater.held(); Result.retry()
         } catch (e: Exception) {
             updater.failed(e, release)
             Result.failure()

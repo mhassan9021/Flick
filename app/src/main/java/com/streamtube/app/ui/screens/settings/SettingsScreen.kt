@@ -1117,7 +1117,7 @@ fun SettingsScreen(category: String?) {
             val msg = runCatching { withContext(Dispatchers.Default) {
                 val text = readText(context, uri)
                 if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a BBM-Tube backup")
-                val r = FullBackup.restore(text, c.db, c.settings)
+                val r = FullBackup.restore(text, c.db, c.settings, c.bells::seen)
                 c.bells.schedule()
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
             } }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }
@@ -1330,10 +1330,10 @@ private fun AboutCard(env: SettingsEnv, picked: Boolean, onOpen: () -> Unit) {
             AppLogo(premium = true, under = true)
             Text(
                 if (ready) com.streamtube.app.ui.screens.notices.updateLine(state) else "Version ${BuildConfig.VERSION_NAME} · About and updates",
-                Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        if (ready) TextButton(onClick = { env.c.updater.showDialog(true) }) { Text("View") }
+        if (ready) TextButton(onClick = { env.c.updater.showDialog(true) }) { Text("View", color = MaterialTheme.colorScheme.onSurface) }
         else Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

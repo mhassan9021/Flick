@@ -397,7 +397,7 @@ fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
     val glow = StreamTubeTheme.extra.glow
     val known = progress != null && progress > 0f
     val at = androidx.compose.animation.core.animateFloatAsState(if (known) progress!!.coerceIn(0f, 1f) else 0f, androidx.compose.animation.core.tween(500), label = "notice")
-    val sweep = androidx.compose.animation.core.rememberInfiniteTransition(label = "noticeSweep").animateFloat(
+    val sweep = if (known) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "noticeSweep").animateFloat(
         -0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1150)), label = "noticeSweep",
     )
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
@@ -416,8 +416,9 @@ fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
             androidx.compose.foundation.Canvas(Modifier.padding(top = 9.dp, end = 10.dp).fillMaxWidth().heightIn(min = 3.dp, max = 3.dp)) {
                 val round = androidx.compose.ui.geometry.CornerRadius(size.height)
                 drawRoundRect(track, cornerRadius = round)
-                val from = if (known) 0f else size.width * sweep.value.coerceAtLeast(0f)
-                val to = if (known) size.width * at.value else size.width * (sweep.value + 0.35f).coerceAtMost(1f)
+                val s = sweep?.value ?: 0f
+                val from = if (known) 0f else size.width * s.coerceAtLeast(0f)
+                val to = if (known) size.width * at.value else size.width * (s + 0.35f).coerceAtMost(1f)
                 if (to > from) drawRoundRect(Brush.horizontalGradient(glow), androidx.compose.ui.geometry.Offset(from, 0f), androidx.compose.ui.geometry.Size(to - from, size.height), round)
             }
         }

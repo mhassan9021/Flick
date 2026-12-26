@@ -222,14 +222,18 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
     val note = when (state) {
         is UpdateState.Error -> state.message
         is UpdateState.Installing -> "Android asks you to confirm, then BBM-Tube opens again."
-        is UpdateState.Downloading -> if (state.waiting) "Waiting for a connection. It goes on by itself." else "Go on with anything you like. The download continues in the background."
+        is UpdateState.Downloading -> if (state.waiting) "Waiting for Wi-Fi or a connection. It goes on by itself." else "Go on with anything you like. The download continues in the background."
         is UpdateState.Ready -> "Downloaded and checked. Your library and settings stay."
         else -> "It downloads in the background while you go on. Your library and settings stay."
     }
     Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     if (state is UpdateState.Downloading || state is UpdateState.Installing) {
         Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
-        Pill("Continue browsing", null, Modifier.padding(top = 8.dp).fillMaxWidth(), main = false, onClick = onLater)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val waits = state is UpdateState.Downloading && state.waiting
+            Pill("Continue browsing", null, Modifier.weight(1f), main = false, onClick = onLater)
+            if (waits) Pill("Download now", null, Modifier.weight(1f), main = true, onClick = onUpdate)
+        }
     } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Pill("Later", null, Modifier.weight(0.38f), main = false, onClick = onLater)
         val failed = state is UpdateState.Error

@@ -47,8 +47,8 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
      * With "Every channel I subscribe to" on, gives each channel its bell once, when it is first seen here. What is
      * turned off by hand afterwards stays off, and a channel that was left gets its bell again when it comes back.
      */
-    suspend fun adopt() {
-        if (!settings.current.noticeAll) return
+    suspend fun adopt() = adopting.withLock {
+        if (!settings.current.noticeAll) return@withLock
         val subs = db.subscriptions().list()
         val known = looks.getStringSet(KNOWN, null).orEmpty()
         val new = subs.filter { it.channelUrl !in known }
@@ -59,13 +59,19 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
         if (now != known) { looks.edit().putStringSet(KNOWN, now).apply(); schedule() }
     }
 
+    private val adopting = kotlinx.coroutines.sync.Mutex()
+
+    /** Channels of a backup that brings its own bells: the ones that were off stay off. */
+    fun seen(urls: Collection<String>) = looks.edit().putStringSet(KNOWN, looks.getStringSet(KNOWN, null).orEmpty() + urls).apply()
+
     /** While the app is open: looks at once, then every few minutes, much sooner than Android lets a closed app. */
     suspend fun watch() {
+        var fails = 0
         while (true) {
             val bells = db.bells().list().size
             val wait = lookedAt + pause(bells) - System.currentTimeMillis()
-            if (settings.current.noticeVideos && bells > 0 && wait <= 0) runCatching { found(check()) }.onFailure { if (it is CancellationException) throw it }
-            kotlinx.coroutines.delay(if (allFailed) 60_000L else wait.coerceIn(20_000L, 120_000L))
+            if (settings.current.noticeVideos && bells > 0 && wait <= 0) runCatching { check() }.onFailure { if (it is CancellationException) throw it }
+            kotlinx.coroutines.delay(if (allFailed) 60_000L shl (fails++).coerceAtMost(4) else { fails = 0; wait.coerceIn(20_000L, 120_000L) })
         }
     }
 
@@ -106,25 +112,31 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
         val shorts = settings.current.noticeShorts
         val bells = db.bells().list()
         val failed = java.util.concurrent.atomic.AtomicInteger()
-        val found = bells.map { bell ->
+        val told = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val news = bells.map { bell ->
             async {
                 gate.withPermit {
                     val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { failed.incrementAndGet(); return@withPermit emptyList() }
-                    val fresh = newUploads(feed, bell.lastUploadAt)
+                    val fresh = newUploads(feed.filter(::dated), bell.lastUploadAt)
                     if (fresh.isEmpty()) return@withPermit emptyList()
                     // In Subscriptions at once as well, without waiting for its next refresh.
                     followed[bell.channelUrl]?.let { sub ->
                         db.feed().upsert(fresh.map { com.streamtube.app.data.db.FeedVideo(it.id, sub.channelUrl, sub.name, it.title, it.thumbnail, it.durationSec, it.viewCount, it.uploadedAt ?: 0L, it.isShort) })
                     }
-                    db.bells().setLast(bell.channelUrl, fresh.maxOf { it.uploadedAt ?: 0 })
+                    told[bell.channelUrl] = fresh.maxOf { it.uploadedAt ?: 0 }
                     fresh.filter { shorts || !it.isShort }.map { it.copy(channelUrl = bell.channelUrl) to bell.name }
                 }
             }
         }.awaitAll().flatten().sortedBy { it.first.uploadedAt }
         allFailed = bells.isNotEmpty() && failed.get() == bells.size
         if (bells.isNotEmpty() && !allFailed) looks.edit().putLong(LOOKED, System.currentTimeMillis()).apply()
-        notices.videos(found)
-        found.map { it.first }
+        // Told and remembered together, even when the app is left at this moment: nothing is lost or said twice.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            val new = notices.videos(news)
+            told.forEach { (url, at) -> db.bells().setLast(url, at) }
+            this@Bells.found(new)
+            new
+        }
     }
 
     companion object {
@@ -134,6 +146,11 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
 
         /** Between two looks while the app is open: two minutes, and longer for long lists, to go easy on YouTube. */
         internal fun pause(bells: Int): Long = (2 + bells / 60) * 60_000L
+
+        /** A channel's page says "1 week ago", which moves with every look: such a date counts for the last day only. */
+        internal fun dated(v: VideoItem): Boolean =
+            v.uploadedText?.let { ISO.containsMatchIn(it) } == true || (v.uploadedAt ?: 0) > System.currentTimeMillis() - 86_400_000L
+        private val ISO = Regex("^\\d{4}-\\d\\d-\\d\\dT")
 
         /** Uploads after [since], oldest first. A premiere counts once it has started. */
         internal fun newUploads(feed: List<VideoItem>, since: Long, now: Long = System.currentTimeMillis()): List<VideoItem> =
@@ -145,7 +162,7 @@ class BellWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val c = (applicationContext as StreamTubeApp).container
         c.bells.adopt()
-        c.bells.found(c.bells.check())
+        c.bells.check()
         runCatching { c.updater.lookQuietly() }.onFailure { if (it is CancellationException) throw it }
         return if (c.bells.allFailed && runAttemptCount < 3) Result.retry() else Result.success()
     }

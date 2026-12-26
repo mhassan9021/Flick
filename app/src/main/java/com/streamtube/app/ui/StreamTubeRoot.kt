@@ -802,7 +802,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     if (!television && (message == "Download started" || message.endsWith(" downloads queued"))) {
                         // Follows the download only while this short notice is up.
                         val rows by container.downloads.downloads.collectAsState(emptyList())
-                        val running = rows.firstOrNull { it.status == com.streamtube.app.data.db.DownloadEntity.RUNNING }
+                        val running = rows.firstOrNull()?.takeIf { it.status == com.streamtube.app.data.db.DownloadEntity.RUNNING }
                         com.streamtube.app.ui.components.DownloadNotice(message, running?.progress) { data.performAction() }
                     } else com.streamtube.app.ui.components.MessagePanel(message, data.visuals.actionLabel) { data.performAction() }
                 }

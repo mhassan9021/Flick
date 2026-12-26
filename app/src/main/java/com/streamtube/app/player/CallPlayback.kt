@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import com.streamtube.app.ui.isTelevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,7 @@ internal class CallPlayback(context: Context, scope: CoroutineScope) {
 
     init {
         val service = audio
-        if (Build.VERSION.SDK_INT >= 31 && service != null) {
+        if (Build.VERSION.SDK_INT >= 31 && service != null && !context.isTelevision()) {
             scope.launch {
                 val listener = AudioManager.OnModeChangedListener { refresh() }
                 val registered = runCatching { service.addOnModeChangedListener(context.mainExecutor, listener) }.isSuccess

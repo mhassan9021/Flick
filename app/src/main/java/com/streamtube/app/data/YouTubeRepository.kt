@@ -111,7 +111,11 @@ class YouTubeRepository {
     }
 
     fun cachedDetails(id: String): VideoDetails? = synchronized(detailsCache) {
-        detailsCache[id]?.takeIf { System.currentTimeMillis() - it.first < 4 * 3600_000L }?.second
+        // A new upload gets its larger sizes, 4K last, in the hours after it appears: its list is soon out of date.
+        detailsCache[id]?.takeIf { (at, d) ->
+            val new = d.uploadedAt?.let { at - it < 48 * 3600_000L } == true
+            System.currentTimeMillis() - at < if (new) 5 * 60_000L else 4 * 3600_000L
+        }?.second
     }
 
     suspend fun video(id: String, forceRefresh: Boolean = false): VideoDetails {
