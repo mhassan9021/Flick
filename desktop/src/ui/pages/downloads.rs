@@ -83,14 +83,81 @@ pub(crate) fn rate_label(bytes_per_second: f64) -> String {
 }
 
 
+/// Keep invalid or missing totals out of layout. A queued job has no filled portion.
+fn fraction(value: f32) -> f32 {
+    if value.is_finite() { value.clamp(0., 1.) } else { 0. }
+}
+
+/// Shared by the manager and compact download surfaces. Only progress events
+/// change this element, so an idle transfer needs no animation or repaint timer.
+pub(crate) fn progress_bar(progress: f32, paused: bool, cx: &App) -> Div {
+    let p = pal(cx);
+    let value = fraction(progress);
+    div()
+        .w_full()
+        .h(px(6.))
+        .flex_none()
+        .rounded_full()
+        .overflow_hidden()
+        .bg(p.text.opacity(if p.dark { 0.14 } else { 0.10 }))
+        .when(value > 0., |track| {
+            track.child(
+                div()
+                    .w(relative(value))
+                    .h_full()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .map(|fill| if paused { fill.bg(p.text3) } else { fill.bg(p.sheen()) })
+                    .when(!paused, |fill| {
+                        fill.child(div().w_full().h(px(2.)).bg(Hsla::from(rgb(0xffffff)).opacity(0.24)))
+                    }),
+            )
+        })
+}
+
+/// The backend's phase text can say "Audio, 5%" when the whole file is
+/// already over 90% complete. Use the same overall value as the meter.
+pub(crate) fn transfer_label(j: &Job) -> String {
+    let value = fraction(j.progress);
+    let percent = (value * 100.).floor() as u32;
+    match j.status {
+        JobStatus::Queued => return t("Queued").to_string(),
+        JobStatus::Paused if value == 0. => return t("Paused").to_string(),
+        JobStatus::Paused => return format!("{} {percent}%", t("Paused")),
+        JobStatus::Running => {}
+        _ => return j.detail.clone(),
+    }
+    if j.detail == t("Finishing…") || value == 1. {
+        return t("Finishing…").to_string();
+    }
+    if value == 0. && !j.detail.contains('%') {
+        return if j.detail.is_empty() { t("Starting…").to_string() } else { j.detail.clone() };
+    }
+    if j.speed.is_finite() && j.speed > 0. {
+        let speed = rate_label(j.speed);
+        if j.bytes > 0 {
+            let seconds = (j.bytes as f64 * (1. - value as f64) / j.speed).ceil();
+            if seconds.is_finite() && seconds <= u32::MAX as f64 {
+                let remaining = crate::api::json::format_duration(seconds as u64);
+                return tf!("{0}{1}%, {2}, {3} left", "", percent, speed, remaining);
+            }
+        }
+        return format!("{percent}%  \u{00b7}  {speed}");
+    }
+    if !j.detail.is_empty() && !j.detail.contains('%') {
+        return format!("{percent}%  \u{00b7}  {}", j.detail);
+    }
+    format!("{percent}%")
+}
+
 /// The big card on top: how much is saved, the folder, and the speed while something runs.
 fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
     let p = pal(cx);
     let done: Vec<&Job> = jobs.iter().filter(|j| matches!(j.status, JobStatus::Done(_))).collect();
     let sum = |audio: bool| done.iter().filter(|j| j.is_audio() == audio).map(|j| j.bytes).sum::<u64>();
     let (video, audio) = (sum(false), sum(true));
-    let speed: f64 = jobs.iter().filter(|j| j.status == JobStatus::Running).map(|j| j.speed).sum();
-    let top = graph.iter().copied().fold(1., f64::max);
+    let speed: f64 = jobs.iter().filter(|j| j.status == JobStatus::Running && j.speed.is_finite() && j.speed > 0.).map(|j| j.speed).sum();
+    let top = graph.iter().copied().filter(|n| n.is_finite()).fold(1., f64::max);
     let legend = |color: Hsla, label: &str, n: u64| {
         div()
             .flex()
@@ -138,7 +205,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                             .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(rate_label(speed)))
                             .child(
                                 div().flex().items_end().justify_end().gap(px(2.)).h(px(46.)).w(px(GRAPH_POINTS as f32 * 5.)).children(graph.iter().map(|v| {
-                                    let h = (*v / top) as f32;
+                                    let h = fraction((*v / top) as f32);
                                     div().w(px(3.)).h(px(3. + 43. * h)).rounded_full().bg(linear_gradient(0., linear_color_stop(p.accent2, 0.), linear_color_stop(p.accent, 1.)))
                                 })),
                             ),
@@ -201,8 +268,8 @@ fn job_card(j: &Job, cx: &App) -> Div {
     let paused = j.status == JobStatus::Paused;
     let (status, color): (String, Hsla) = match &j.status {
         JobStatus::Queued => (t("Queued").into(), p.text2),
-        JobStatus::Running => (if j.detail.is_empty() { t("Starting…").into() } else { j.detail.clone() }, p.text2),
-        JobStatus::Paused => (t("Paused. It goes on from where it stopped").into(), p.text2),
+        JobStatus::Running => (transfer_label(j), p.text),
+        JobStatus::Paused => (transfer_label(j), p.text2),
         JobStatus::Done(path) => (path.clone(), p.text3),
         JobStatus::Failed(e) => (tf!("Failed: {0}", e), rgb(if p.dark { 0xff7a72 } else { 0xc62828 }).into()),
         JobStatus::Cancelled => (t("Cancelled").into(), p.text3),
@@ -242,18 +309,16 @@ fn job_card(j: &Job, cx: &App) -> Div {
                 .gap_1p5()
                 .child(selectable_text(SharedString::from(format!("dl-title-{id}")), j.video.title.clone()).text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).truncate())
                 .child(selectable_text(SharedString::from(format!("dl-meta-{id}")), facts).text_xs().text_color(p.text2).truncate())
-                .when(running || (paused && j.progress > 0.), |d| {
-                    d.child(
-                        div()
-                            .w_full()
-                            .h(px(5.))
-                            .mt_1()
-                            .rounded_full()
-                            .bg(p.hover)
-                            .child(div().h_full().rounded_full().w(relative(j.progress.clamp(0.01, 1.0))).map(|d| if paused { d.bg(p.text3) } else { d.bg(p.sheen()) })),
-                    )
+                .when(running || paused, |d| {
+                    d.child(progress_bar(j.progress, paused, cx).mt_1())
                 })
-                .child(selectable_text(SharedString::from(format!("dl-status-{id}")), status).text_xs().text_color(color).truncate()),
+                .child(
+                    selectable_text(SharedString::from(format!("dl-status-{id}")), status)
+                        .text_xs()
+                        .text_color(color)
+                        .when(running || paused, |d| d.font_weight(FontWeight::SEMIBOLD))
+                        .truncate(),
+                ),
         )
         .when(running, |d| {
             d.child(tip(icon_button(SharedString::from(format!("dlp-{id}")), "pause", cx), "Pause").on_click(move |_, _, cx| crate::downloads::pause(id, cx)))
@@ -426,6 +491,27 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn meters_clamp_missing_or_invalid_totals() {
+        assert_eq!(super::fraction(f32::NAN), 0.);
+        assert_eq!(super::fraction(f32::INFINITY), 0.);
+        assert_eq!(super::fraction(-0.1), 0.);
+        assert_eq!(super::fraction(0.625), 0.625);
+        assert_eq!(super::fraction(1.1), 1.);
+    }
+
+    #[test]
+    fn the_label_tracks_the_whole_job_across_phases() {
+        let mut j = job(1, "One", "1080", 0);
+        j.status = JobStatus::Running;
+        j.progress = 0.925;
+        j.detail = "Audio, 25%".into();
+        assert_eq!(super::transfer_label(&j), "92%");
+        j.progress = 0.;
+        j.detail = "4.2 MB".into();
+        assert_eq!(super::transfer_label(&j), "4.2 MB");
+    }
 
     #[test]
     fn the_list_can_be_filtered_searched_and_ordered() {

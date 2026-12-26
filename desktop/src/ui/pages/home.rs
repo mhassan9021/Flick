@@ -579,9 +579,9 @@ impl Render for HomePage {
         }
         let rem = window.rem_size();
         let width = content_width(cx);
-        let (columns, card_width) = grid_columns(width, 340.0, rem);
+        let (columns, card_width) = grid_columns(width, 352.0, rem);
         let mut chips: Vec<AnyElement> = vec![
-            pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.30))
+            pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.14))
                 .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))
                 .into_any_element(),
             chip(
@@ -615,7 +615,7 @@ impl Render for HomePage {
         if !s.hide_explore {
             for (i, (name, _)) in EXPLORE.iter().enumerate() {
                 chips.push(
-                    chip_with(SharedString::from(format!("chip-{i}")), ["music", "gaming", "news", "sports", "live", "fashion", "learning"].get(i).copied(), t(name), self.chip == i + 1, cx)
+                    chip_with(SharedString::from(format!("chip-{i}")), None, t(name), self.chip == i + 1, cx)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.chip = i + 1;
                             this.load(cx);
@@ -634,7 +634,7 @@ impl Render for HomePage {
             );
         }
         let message = |content: AnyElement| {
-            div().absolute().inset_0().px_6().pt_2().pb_24().child(content).into_any_element()
+            div().absolute().inset_0().px_6().pt_4().pb_24().child(content).into_any_element()
         };
         let body: AnyElement = match &self.items {
             _ if self.feed_hidden => div().into_any_element(),
@@ -661,7 +661,7 @@ impl Render for HomePage {
                     }
                     let rows = self.rows.clone();
                     list(self.scroll.clone(), move |index, _, cx| render_feed_row(&rows[index], &items, card_width, cx))
-                        .absolute().inset_0().px_6().pt_2().into_any_element()
+                        .absolute().inset_0().px_6().pt_4().into_any_element()
                 }
             }
         };
@@ -670,6 +670,7 @@ impl Render for HomePage {
             .flex()
             .flex_col()
             .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).py_3().bg(p.pane))
+            .child(div().mx_6().h(px(1.)).flex_none().bg(p.border))
             .child(liquid::arrive(div().flex_1().min_h_0().w_full().child(scroll_viewport("home-scroll", &self.scroll, body, window, cx)), "home-feed", 1))
     }
 }
