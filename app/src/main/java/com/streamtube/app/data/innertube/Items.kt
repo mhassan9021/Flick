@@ -77,6 +77,7 @@ internal object Items {
         val badges = r["badges"]?.toString().orEmpty()
         val live = badges.contains("LIVE_NOW") || badges.contains("\"LIVE\"") || duration.equals("live", true)
         if (live) duration = null
+        QualityBadges.note(id, J.findAll(r["badges"], "label").map(J::str))
         val published = J.optText(r["publishedTimeText"])
         val views = J.optText(r["shortViewCountText"]) ?: J.optText(r["viewCountText"])
         val avatar = J.at(r, "/channelThumbnailSupportedRenderers/channelThumbnailWithLinkRenderer/thumbnail") ?: r["channelThumbnail"]
@@ -121,6 +122,7 @@ internal object Items {
         val overlays = J.findAll(t, "thumbnailOverlayTimeStatusRenderer")
         val badge = overlays.firstOrNull()?.let { J.text(it["text"]) }
         val live = overlays.any { J.str(it["style"]) == "LIVE" }
+        QualityBadges.note(id, J.findAll(meta, "metadataBadgeRenderer").map { J.str(it["label"]) })
         val parts = ArrayList<String>()
         var channelId: String? = null
         for (line in J.arr(meta["lines"])) for (item in J.arr(J.at(line, "/lineRenderer/items"))) {
@@ -153,6 +155,7 @@ internal object Items {
             ?: J.at(l, "/contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel")
         val thumbnail = J.bestThumb(thumbVm["image"])
         val badges = J.findAll(thumbVm, "thumbnailBadgeViewModel").mapNotNull { J.str(it["text"]) }
+        QualityBadges.note(id, badges + J.findAll(meta, "badgeViewModel").map { J.str(it["badgeText"]) })
         var channelName: String? = null
         var channelId: String? = null
         var views: String? = null

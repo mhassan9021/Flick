@@ -90,7 +90,8 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
     grid.OnNearEnd { pager?.loadMore() }
     val main = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { main.requestFocus() } }
-    LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
+    val more = rememberTvMore(tab, items.size, state?.loadingMore == true, state?.moreError, state?.endReached != false, { pager?.loadMore() }, { pager?.retryMore() })
+    TvMoreBox(more, Modifier.fillMaxSize()) { LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().height(164.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -122,12 +123,13 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
         }
         items(items.size, key = { items[it].key }, span = { if (items[it] is VideoItem) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
             when (val item = items[i]) {
-                is VideoItem -> if (shorts) ShortCard(item, videos, Modifier.padding(8.dp)) else TvCell(item, progress[item.id] ?: 0f, videos)
-                else -> ContentItemRow(item, progress)
+                is VideoItem -> if (shorts) ShortCard(item, videos, more.cell(i).padding(8.dp)) else TvCell(item, progress[item.id] ?: 0f, videos, modifier = more.cell(i))
+                else -> Box(more.cell(i)) { ContentItemRow(item, progress) }
             }
         }
-        if (state != null && (state.loadingMore || (state.loading && items.isEmpty()))) item(span = { GridItemSpan(maxLineSpan) }) {
+        tvMoreRow(more, state?.loadingMore == true)
+        if (state != null && state.loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
-    }
+    }    }
 }
