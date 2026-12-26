@@ -1899,11 +1899,12 @@ impl AppView {
                 this.update_suggestions(q, cx);
             }
             InputEvent::Blur => {
-                // delay so clicks on suggestions register
+                    let serial = this.suggestion_serial;
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
                     let _ = this.update(cx, |a, cx| {
-                        a.show_suggestions = false;
+                            if a.suggestion_serial != serial { return; }
+                            a.show_suggestions = false;
                         cx.notify();
                     });
                 })
@@ -3193,6 +3194,11 @@ impl AppView {
         }
     }
 
+    fn search_capacity(&self, window: &Window, cx: &App) -> usize {
+        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 205. } else { 145. };
+        (available / (f32::from(window.rem_size()) * 2.75)).max(1.) as usize
+    }
+
     fn all_suggestions(&self) -> Vec<String> {
         let mut v = self.history_suggestions.clone();
         for s in &self.suggestions {
@@ -3206,13 +3212,25 @@ impl AppView {
 
     fn update_suggestions(&mut self, q: String, cx: &mut Context<Self>) {
         self.show_suggestions = true;
-        self.history_suggestions = if crate::incognito::active() {
-            Vec::new()
-        } else {
-            store::search_history(&q, if q.is_empty() { 10 } else { 4 })
-        };
         self.suggestion_serial += 1;
         let serial = self.suggestion_serial;
+        self.suggestions.clear();
+        self.history_suggestions.clear();
+        // Avoid a database read on the window thread for each key event.
+        if !crate::incognito::active() && store::settings_snapshot().search_history_enabled {
+            let prefix = q.clone();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(45)).await;
+                if !this.update(cx, |a, _| a.show_suggestions && a.suggestion_serial == serial).unwrap_or(false) { return; }
+                let history = blocking(move || store::search_history(&prefix, if prefix.is_empty() { 8 } else { 4 })).await;
+                let _ = this.update(cx, |a, cx| {
+                    if a.show_suggestions && a.suggestion_serial == serial && a.sel_suggestion.is_none() && !crate::incognito::active() {
+                        a.history_suggestions = history;
+                        cx.notify();
+                    }
+                });
+            }).detach();
+        }
         if q.trim().is_empty() || q.contains("youtu") {
             self.suggestions.clear();
             cx.notify();
@@ -3226,7 +3244,7 @@ impl AppView {
             }
             let res = blocking(move || innertube::suggestions(&q).unwrap_or_default()).await;
             let _ = this.update(cx, |a, cx| {
-                if a.suggestion_serial == serial {
+                if a.suggestion_serial == serial && a.show_suggestions && a.sel_suggestion.is_none() {
                     a.suggestions = res;
                     cx.notify();
                 }
@@ -3832,8 +3850,8 @@ impl AppView {
         use crate::downloads::{self, JobStatus};
         let p = pal(cx);
         let radius = rems(0.375 * thumbnail_corner_scale());
-        let mut jobs = cx.try_global::<downloads::Downloads>().map(|d| d.jobs.lock().clone()).unwrap_or_default();
-        jobs.reverse();
+        let jobs: Vec<_> = cx.try_global::<downloads::Downloads>()
+            .map(|d| d.jobs.lock().iter().rev().take(50).cloned().collect()).unwrap_or_default();
         let small_btn = |id: SharedString, ic: &'static str, tip: &'static str| {
             let _ = tip;
             div()
@@ -3866,7 +3884,7 @@ impl AppView {
             let title = if j.video.title.is_empty() { j.video.id.clone() } else { j.video.title.clone() };
             let (line, color, running) = match &j.status {
                 JobStatus::Queued => (t("Waiting…").to_string(), p.text2, true),
-                JobStatus::Running => (format!("{:.0}%{}", j.progress * 100.0, j.detail.split("at").nth(1).map(|s| format!(", {}", s.trim())).unwrap_or_default()), p.text2, true),
+                JobStatus::Running => (crate::ui::pages::downloads::transfer_label(j), p.text2, true),
                 JobStatus::Done(_) => (
                     // measured when it ended or was loaded, not on every frame
                     if j.bytes > 0 { tf!("{0} MB, {1}", format_args!("{:.1}", j.bytes as f64 / 1e6), j.format) } else { t("File missing").into() },
@@ -3916,17 +3934,9 @@ impl AppView {
                         .gap_0p5()
                         .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).truncate().child(title))
                         .child(div().text_xs().text_color(color).truncate().child(line))
-                        .when(running, |d| {
-                            d.child(
-                                div()
-                                    .mt_1()
-                                    .h(px(3.))
-                                    .w_full()
-                                    .rounded_full()
-                                    .bg(p.border)
-                                    .child(div().h_full().rounded_full().bg(p.accent).w(relative(j.progress.clamp(0.02, 1.0)))),
-                            )
-                        }),
+                    .when(running || j.status == JobStatus::Paused, |d| {
+                        d.child(crate::ui::pages::downloads::progress_bar(j.progress, j.status == JobStatus::Paused, cx).mt_1())
+                    }),
                 );
             if running {
                 row = row.child(small_btn(SharedString::from(format!("dlp-c-{id}")), "x", "Cancel").on_click(move |_, _, cx| {
@@ -4173,7 +4183,7 @@ impl AppView {
         if search_focused || dialog_focused {
             if search_focused && (k == "down" || k == "up") {
                 let suggestions = self.all_suggestions();
-                let n = suggestions.len();
+                let n = suggestions.len().min(self.search_capacity(window, cx));
                 if n > 0 {
                     let idx = match (self.sel_suggestion, k) {
                         (None, "down") => 0,
@@ -4404,8 +4414,10 @@ impl AppView {
         let p = pal(cx);
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
-        let suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
-        let hist: std::collections::HashSet<String> = self.history_suggestions.iter().cloned().collect();
+        let mut suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
+        suggestions.truncate(self.search_capacity(window, cx));
+        let empty_query = self.search.read(cx).value().trim().is_empty();
+        let hist = &self.history_suggestions;
         let sel = self.sel_suggestion;
         let maximized = window.is_maximized();
         // a narrow window drops the extras first, so the search box and the window's own
@@ -4485,7 +4497,8 @@ impl AppView {
                     .min_w(px(120.))
                     .w(px(620.))
                     .child(
-                        p.pane(div().flex().flex_1().h(rems(CAPSULE)).items_center().pl(rems(0.25)).pr(rems(0.3125)).rounded_full(), false)
+                p.pane(div().flex().flex_1().h(rems(CAPSULE)).items_center().pl(rems(0.25)).pr(rems(0.3125)).rounded_full(), self.show_suggestions)
+                    .when(self.show_suggestions, |d| d.border_color(p.link))
                             // a long query scrolls inside the box instead of widening it (#574)
                             .min_w_0()
                             .overflow_hidden()
@@ -4497,20 +4510,45 @@ impl AppView {
                             // the foot of a narrow window has it already
                             .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))),
                     )
-                    .when(!suggestions.is_empty(), |d| {
+                .when(self.show_suggestions && (empty_query || !suggestions.is_empty()), |d| {
                         d.child(
                             deferred(
                                 div()
                                     .id("suggestions")
-                                    .when(cfg!(target_os = "linux"), |d| d.occlude())
+                            .occlude()
                                     .absolute()
                                     .top(rems(2.75))
                                     .left_0()
                                     .right_0()
                                     .when(narrow, |d| d.left(px(-60.)).right(px(-60.)))
-                                    .py_2()
-                                    .rounded(px(liquid::CARD_RADIUS))
-                                    .map(|d| p.panel(d))
+                            .max_h((window.viewport_size().height - px(100.)).max(px(100.)))
+                            .overflow_y_scroll()
+                            .py_2()
+                            .rounded(px(liquid::CARD_RADIUS))
+                            .map(|d| p.panel(d))
+                            .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
+                                .border_b_1().border_color(p.border)
+                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
+                                    .child(if empty_query { t("Search") } else { t("Suggestions") }))
+                                .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
+                            .when(empty_query, |d| d.child(
+                                div().flex().gap_2().px_3().py_2().children(
+                                    [("quick-history", "history", "History", Route::History),
+                                     ("quick-downloads", "download", "Downloads", Route::Downloads)]
+                                    .into_iter().map(|(id, glyph, title, route)| {
+                                        div().id(id).flex().items_center().flex_1().min_w_0().gap_2().rounded(px(14.))
+                                            .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
+                                            .hover(move |h| h.bg(p.hover))
+                                            .child(icon(glyph).size_4().text_color(p.link))
+                                            .child(div().text_sm().truncate().text_color(p.text).child(t(title)))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                                                this.show_suggestions = false;
+                                                window.focus(&this.focus, cx);
+                                                this.go(route.clone(), window, cx);
+                                            }))
+                                    })
+                                )
+                            ))
                                     .children(suggestions.into_iter().enumerate().map(|(i, s)| {
                                         let is_hist = hist.contains(&s);
                                         let s2 = s.clone();

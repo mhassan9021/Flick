@@ -168,17 +168,32 @@ const ANIM_BUDGET: f32 = 6.0 * 1024.0 * 1024.0;
 fn animated(bytes: &[u8]) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
     use image::AnimationDecoder;
     use std::io::Cursor;
-    let frames: Vec<image::Frame> = match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Gif => image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames().take(ANIM_FRAMES).collect::<Result<_, _>>().ok()?,
+    let decoded = match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Gif => image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames(),
         image::ImageFormat::WebP => {
             let d = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).ok()?;
             if !d.has_animation() {
                 return None;
             }
-            d.into_frames().take(ANIM_FRAMES).collect::<Result<_, _>>().ok()?
+            d.into_frames()
         }
         _ => return None,
     };
+    // Shrink each frame before requesting the next. Keeping 150 full HD
+    // frames until the final budget pass used over 1 GiB per worker.
+    let mut frames = Vec::new();
+    for frame in decoded.take(ANIM_FRAMES) {
+        let frame = frame.ok()?;
+        let (w, h) = frame.buffer().dimensions();
+        let long = w.max(h);
+        if long <= ANIM_MAX {
+            frames.push(frame);
+        } else {
+            let scale = |n: u32| ((n as u64 * ANIM_MAX as u64 / long as u64) as u32).max(1);
+            let small = image::imageops::resize(frame.buffer(), scale(w), scale(h), image::imageops::FilterType::Triangle);
+            frames.push(image::Frame::from_parts(small, 0, 0, frame.delay()));
+        }
+    }
     if frames.len() < 2 {
         return None;
     }
@@ -196,7 +211,7 @@ fn animated(bytes: &[u8]) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
                 // a frame time of 0-10 ms means "default" in GIFs; browsers show those for 100 ms
                 let (n, d) = f.delay().numer_denom_ms();
                 let (n, d) = if d == 0 || n as f32 / (d as f32) <= 10.0 { (100, 1) } else { (n, d) };
-                let delay = image::Delay::from_numer_denom_ms(n * step as u32, d);
+                let delay = image::Delay::from_numer_denom_ms(n.saturating_mul(step as u32), d);
                 let buf = f.into_buffer();
                 let (w, h) = buf.dimensions();
                 let mut buf = if k < 1.0 {
