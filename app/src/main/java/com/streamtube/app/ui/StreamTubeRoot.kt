@@ -183,6 +183,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
     StreamTubeTheme(settings) {
         val context = LocalContext.current
         val nav = rememberNavController()
+        val welcomeStore = remember(context) { context.getSharedPreferences("oneplay_welcome", 0) }
+        var welcome by rememberSaveable {
+            mutableStateOf(hooks is com.streamtube.app.MainActivity && !welcomeStore.getBoolean("seen_3", false))
+        }
         val television = LocalTelevision.current
         val screenWidth = LocalConfiguration.current.screenWidthDp
         val sheet = remember { PlayerSheetState(screenWidth) }
@@ -384,7 +388,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(Unit) {
             var getting = false
             container.updater.state.collect { s ->
-                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting && !television) actions.toast("BBM-Tube ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
+                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting && !television) actions.toast("1-play ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
                 if (s is com.streamtube.app.data.update.UpdateState.Error && getting) actions.toast("The update stopped", "View") { actions.openNotices() }
                 getting = s is com.streamtube.app.data.update.UpdateState.Downloading
             }
@@ -605,7 +609,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
             androidx.activity.compose.BackHandler(television && !leaving) {
                 if (toDock()) return@BackHandler
-                if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close BBM-Tube") }
+                if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close 1-play") }
             }
 
             val wall = if (television) com.streamtube.app.ui.screens.tv.rememberTvWallpaper() else null
@@ -833,15 +837,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
 
                 if (!television && !overHalf && !sheet.fullscreen && !inShorts && dest != null &&
-                    !dest.hasRoute<DownloadsRoute>() && !dest.hasRoute<WebSignInRoute>()) {
+                    !dest.hasRoute<DownloadsRoute>() && !dest.hasRoute<SearchRoute>() && !dest.hasRoute<WebSignInRoute>()) {
                     com.streamtube.app.ui.components.DownloadActivity(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight + miniSpace + 2.dp)
+                        Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 90.dp, bottom = barHeight + miniSpace + 14.dp)
                     )
                 }
                 SnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace +
-                        (if (showBottomBar && !television && !inShorts) SeekGap + 62.dp else 8.dp)),
+                        (if (showBottomBar && !television && !inShorts) SeekGap + 124.dp else 8.dp)),
                 ) { data ->
                     val message = data.visuals.message
                     if (!television && (message == "Download started" || message.endsWith(" downloads queued"))) {
@@ -860,7 +864,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 VideoMenuSheet(v, pid, fromHistory = fromHistory, onDismiss = { menuFor = null }, onSave = { saveFor = v }, onDownload = { downloadFor = v })
             }
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
-            com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !overHalf && !inShorts)
+            if (welcome && !anySheet && !hasPlayer && !inShorts && dest != null && !movingChannels && !listening) {
+                com.streamtube.app.ui.components.WelcomeToPlay {
+                    welcome = false
+                    welcomeStore.edit().putBoolean("seen_3", true).apply()
+                }
+            }
+            com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !welcome && !overHalf && !inShorts)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
             }
             shareFor?.let { (v, at) -> ShareVideoPanel(v, at, { shareFor = null }) { link -> actions.share(v.title, link) } }

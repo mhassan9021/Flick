@@ -3,6 +3,9 @@ package com.streamtube.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import com.streamtube.app.ui.components.faceted
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -75,8 +78,8 @@ import dev.chrisbanes.haze.HazeState
 internal val BarHeight = 56.dp
 internal val BarGap = 10.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
-internal val SeekSize = 58.dp
-internal val SeekWidth = 136.dp
+internal val SeekSize = 56.dp
+internal val SeekWidth = SeekSize
 internal val SeekGap = 14.dp
 
 class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
@@ -191,54 +194,40 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
     }
 }
 
-/**
- * One pill of lit glass under the thumb: search at its left, voice at its right. It runs from the accent into its
- * companion and wears a glowing rim. It steps aside while the page is read downwards ([away]) and returns with the
- * first move up.
- */
+/** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    val gone = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 480f), label = "seek")
+    val gone = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 480f), label = "seek")
     if (away && gone.value > 0.99f) return
-    val glow = StreamTubeTheme.extra.glow
-    val ink = MaterialTheme.colorScheme.onPrimary
-    val body = remember(glow, ink) {
-        // Deeper towards the microphone, where the ink on it is light.
-        val deep = if (ink.luminance() > 0.5f) lerp(glow.last(), Color(0xFF12041F), 0.42f) else glow.last()
-        Brush.linearGradient(listOf(glow.first(), lerp(glow.first(), deep, 0.62f), deep))
-    }
-    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.42f to Color.White.copy(alpha = 0.02f), 1f to Color.Black.copy(alpha = 0.12f)) }
-    val rim = remember(glow) { Brush.linearGradient(listOf(lerp(glow.first(), Color.White, 0.30f), lerp(glow.last(), Color.White, 0.38f), lerp(glow.last(), Color.White, 0.10f))) }
-    val shine = remember(glow) { lerp(glow.first(), glow.last(), 0.6f) }
-    Row(
-        modifier.graphicsLayer { val k = 1f - gone.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.6f + 0.4f * k; scaleY = scaleX }
-            .drawBehind {
-                // The light around the rim: wider and fainter from step to step.
-                for (n in 5 downTo 1) {
-                    val out = n * 2.2.dp.toPx()
-                    drawRoundRect(shine.copy(alpha = 0.075f), Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(size.height / 2 + out))
-                }
-                val round = CornerRadius(size.height / 2)
-                drawRoundRect(body, cornerRadius = round); drawRoundRect(sheen, cornerRadius = round)
-                val line = 2.dp.toPx()
-                drawRoundRect(rim, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius((size.height - line) / 2), style = Stroke(line))
-                val middle = size.width / 2; val third = size.height * 0.26f
-                drawLine(ink.copy(alpha = 0.26f), Offset(middle, third), Offset(middle, size.height - third), 1.dp.toPx())
-            }.size(SeekWidth, SeekSize),
+    val palette = MaterialTheme.colorScheme
+    Column(
+        modifier.graphicsLayer {
+            alpha = (1f - gone.value).coerceIn(0f, 1f)
+            scaleX = 0.85f + alpha * 0.15f
+            scaleY = scaleX
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Half("Search", !away, RoundedCornerShape(topStart = SeekSize / 2, bottomStart = SeekSize / 2), Modifier.weight(1f), onSearch) { Icon(AppIcons.SearchBold, null, Modifier.offset(x = 3.dp).size(28.dp), tint = ink) }
-        Half("Voice", !away, RoundedCornerShape(topEnd = SeekSize / 2, bottomEnd = SeekSize / 2), Modifier.weight(1f), onVoice) { Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.offset(x = (-3).dp).size(28.dp), tint = ink) }
+        Lens("Voice", !away, onVoice) {
+            Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(26.dp),
+                tint = com.streamtube.app.ui.components.GlassLook.readable(palette.primary, palette.surface))
+        }
+        Lens("Search", !away, onSearch) {
+            Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)
+        }
     }
 }
 
-/** One side of the pill; what is on it shrinks a little under the finger. */
 @Composable
-private fun Half(label: String, enabled: Boolean, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier.fillMaxHeight().clip(shape).focusRing()
+        Modifier.size(SeekSize).pressScale(source, 0.91f).shadow(5.dp, CircleShape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .faceted(CircleShape).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Box(Modifier.pressScale(source, 0.86f)) { content() } }
+    ) { content() }
 }
