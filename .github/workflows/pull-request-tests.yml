@@ -1,0 +1,42 @@
+name: Pull request tests
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Android ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [Phone, Tv]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Compile and run unit tests
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          # Match the offline production suite. Live network probes depend on external services.
+          if [ "$DEVICE" = Phone ]; then
+            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest)
+          else
+            suite=(TelevisionTest TvScreensTest)
+          fi
+          args=()
+          for test in "${suite[@]}"; do args+=(--tests "*$test"); done
+          bash gradlew --no-daemon --max-workers=2 :app:assemble${DEVICE}Debug :app:test${DEVICE}DebugUnitTest "${args[@]}"
