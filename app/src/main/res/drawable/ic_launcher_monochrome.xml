@@ -1,9 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="1254" android:viewportHeight="1254">
-    <group android:pivotX="627" android:pivotY="627" android:scaleX="0.62" android:scaleY="0.62">
-        <path android:pathData="M630,192C850,192 1018,375 1018,600C1018,825 850,992 630,992C555,992 490,965 405,962C355,965 310,1030 258,1030C225,1015 280,925 272,850C235,770 216,690 216,600C216,375 410,192 630,192Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="64" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M502,436L770,590L502,750Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="112" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    </group>
-</vector>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1080" android:viewportHeight="1080">
+<group android:translateX="-87" android:translateY="70">
+<path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M426 377 Q426 354 447 341 L644 220 Q657 212 673 212 H750 Q787 212 787 251 V643 H812 Q842 643 842 674 V690 Q842 721 811 721 H542 Q512 721 512 690 V674 Q512 643 542 643 H590 V398 L474 458 Q426 478 426 432 Z M641 453 Q641 431 663 441 L739 487 Q755 500 739 513 L664 561 Q641 570 641 548 Z"/>
+</group></vector>
