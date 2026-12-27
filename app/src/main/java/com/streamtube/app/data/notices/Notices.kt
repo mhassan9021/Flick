@@ -124,14 +124,14 @@ class Notices(private val context: Context, private val db: AppDatabase, private
     /** A new version: found, or ([ready]) already here and waiting to be installed. */
     suspend fun update(version: String, ready: Boolean) {
         val s = settings.current
-        val n = Notice("u:$version", Notice.UPDATE, "BBM-Tube $version", if (ready) "Downloaded and checked. Open to install it" else "A new version is ready to download", "", UPDATE, "", System.currentTimeMillis())
+        val n = Notice("u:$version", Notice.UPDATE, "1-play $version", if (ready) "Downloaded and checked. Open to install it" else "A new version is ready to download", "", UPDATE, "", System.currentTimeMillis())
         // Told once when it is out, and once when it is here.
         if (db.notices().get(n.id)?.text == n.text) return
         db.notices().upsertAll(listOf(n))
         // Open on the screen, the app says it itself.
         if (!s.noticeUpdates || !allowed() || inFront()) return
         channels(context)
-        post(n.id, base(UPDATES, n, s).setContentTitle(if (ready) "BBM-Tube $version is ready" else "BBM-Tube $version is out")
+        post(n.id, base(UPDATES, n, s).setContentTitle(if (ready) "1-play $version is ready" else "1-play $version is out")
             .setContentText(if (ready) "Tap to install. Your library stays" else "Tap to see what is new"))
     }
 
@@ -144,7 +144,7 @@ class Notices(private val context: Context, private val db: AppDatabase, private
         channels(context)
         val tap = PendingIntent.getActivity(context, 77, question, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         post(INSTALL, NotificationCompat.Builder(context, UPDATES).setSmallIcon(R.drawable.ic_notification).setAutoCancel(true)
-            .setContentTitle("Finish the BBM-Tube update").setContentText("Tap and choose Update").setContentIntent(tap))
+            .setContentTitle("Finish the 1-play update").setContentText("Tap and choose Update").setContentIntent(tap))
     }
 
     fun installAsked() = tray.cancel(INSTALL, ID)
@@ -154,7 +154,7 @@ class Notices(private val context: Context, private val db: AppDatabase, private
         channels(context)
         if (!shows(VIDEOS)) return false
         post("test", NotificationCompat.Builder(context, VIDEOS).setSmallIcon(R.drawable.ic_notification).setAutoCancel(true)
-            .setContentTitle("BBM-Tube").setContentText("Notifications work").setSilent(quiet(settings.current)).setContentIntent(open(CENTRE, null)))
+            .setContentTitle("1-play").setContentText("Notifications work").setSilent(quiet(settings.current)).setContentIntent(open(CENTRE, null)))
         return true
     }
 
@@ -230,7 +230,7 @@ class Notices(private val context: Context, private val db: AppDatabase, private
                 make(VIDEOS, "New videos", "Uploads from channels whose bell is on", "watch", NotificationManager.IMPORTANCE_DEFAULT),
                 make(DONE, "Finished downloads", "When a file is ready, or couldn't be saved", "app", NotificationManager.IMPORTANCE_DEFAULT),
                 make(PROGRESS, "Downloads under way", "Progress of videos and app updates", "app", NotificationManager.IMPORTANCE_LOW, badge = false),
-                make(UPDATES, "App updates", "When a new version of BBM-Tube is out", "app", NotificationManager.IMPORTANCE_DEFAULT),
+                make(UPDATES, "App updates", "When a new version of 1-play is out", "app", NotificationManager.IMPORTANCE_DEFAULT),
             ))
         }
 
