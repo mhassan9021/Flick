@@ -39,7 +39,7 @@ android {
         versionCode = 300
         versionName = "3.0.0"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/bbm-tube")}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")}\"")
         vectorDrawables { useSupportLibrary = true }
         // 64-bit phones and older 32-bit ones, in one file. -Pabi=x86_64 makes one for the emulator.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
