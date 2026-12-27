@@ -5,7 +5,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, release-215, v2.0.11, v2.0.12]
+    branches: [main, oneplay-300, release-215, v2.0.11, v2.0.12]
     paths: ["desktop/**", ".github/workflows/windows.yml"]
   pull_request:
     paths: ["desktop/**", ".github/workflows/windows.yml"]
