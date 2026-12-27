@@ -97,7 +97,7 @@ internal fun TvBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.streamtube.app.ui.components.AppLogo(
-                Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" },
+                Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { contentDescription = "1-play" },
                 premium = true, under = true,
             )
             Spacer(Modifier.weight(1f))
