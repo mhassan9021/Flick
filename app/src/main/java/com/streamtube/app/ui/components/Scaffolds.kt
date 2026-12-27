@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -133,9 +134,18 @@ fun HideOnScrollScaffold(
 }
 
 @Composable
+internal fun PlayMark(modifier: Modifier = Modifier) {
+    // Crop the adaptive icon's 1080-unit canvas to the original 696-unit badge.
+    Box(modifier.clip(RoundedCornerShape(24)).background(Color.Black)) {
+        Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null, modifier = Modifier.fillMaxSize().scale(1080f / 696f))
+    }
+}
+
+@Composable
 fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(28.dp))
+        PlayMark(Modifier.size(32.dp))
         Spacer(Modifier.width(6.dp))
         // On a TV the badge stands under the name: the bar beside it is full.
         androidx.compose.foundation.layout.Column {
@@ -153,16 +163,16 @@ fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Bool
     }
 }
 
-/** "Premium" on violet glass, beside the app's name. */
+/** "Premium" on rose glass, beside the app's name. */
 @Composable
 fun PremiumBadge(modifier: Modifier = Modifier, small: Boolean = false) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val body = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xFF51323D), Color(0xFF31212A)) else listOf(Color(0xFFFFF5F8), Color(0xFFF4DFE8))) }
     val edge = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xCCA87E90), Color(0x557A485C)) else listOf(Color(0xFFFFFFFF), Color(0xFFE7CCD8))) }
     Text(
-        "Premium", fontSize = if (small) 9.sp else 11.sp, lineHeight = if (small) 11.sp else 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.sp, maxLines = 1, softWrap = false,
+        "Premium", fontSize = if (small) 10.sp else 13.sp, lineHeight = if (small) 12.sp else 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.sp, maxLines = 1, softWrap = false,
         color = if (dark) Color(0xFFF6F0FF) else Color(0xFF2B1D26),
-        modifier = modifier.background(body, CircleShape).border(1.dp, edge, CircleShape).padding(horizontal = if (small) 6.dp else 7.5.dp, vertical = if (small) 1.5.dp else 4.dp),
+        modifier = modifier.background(body, CircleShape).border(1.dp, edge, CircleShape).padding(horizontal = if (small) 8.dp else 12.dp, vertical = if (small) 1.5.dp else 4.dp),
     )
 }
 
@@ -239,12 +249,12 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
     // The remote has its own Back key.
     if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHeader(title, subtitle, actions)
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(start = 10.dp, end = 6.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { app.back() }, Modifier.size(42.dp).capsule()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+        IconButton(onClick = { app.back() }, Modifier.size(48.dp).capsule()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = if (subtitle == null) MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         actions()
@@ -253,9 +263,11 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
 
 @Composable
 internal fun PlayIdentity() {
-    Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(88.dp))
+    PlayMark(Modifier.size(112.dp))
+    Spacer(Modifier.height(14.dp))
     Text("1-play", fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-1).sp, color = MaterialTheme.colorScheme.onSurface)
+    Spacer(Modifier.height(6.dp))
     PremiumBadge()
 }
 
