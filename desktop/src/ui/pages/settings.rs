@@ -1641,7 +1641,7 @@ impl SettingsPage {
         let mpv = crate::player::mpv::available();
         card(cx)
             .child(div().flex().flex_col().items_center().gap_2().p_4()
-                .child(crate::ui::logo(px(72.)))
+                .child(crate::ui::logo(px(112.)))
                 .child(crate::ui::wordmark(cx).text_2xl())
                 .child(crate::ui::premium_badge(cx))
                 .child(div().text_sm().text_color(pal(cx).text2).child(tf!("Version {0}", env!("CARGO_PKG_VERSION")))))
@@ -1649,23 +1649,34 @@ impl SettingsPage {
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
                 }), cx))
-            .child(if matches_settings_search(&[t("Follow on X (Twitter)"), "@xskysharma"]) {
+            .child(if matches_settings_search(&[t("Developer"), "Aakash Sharma", "GitHub", t("Follow on X (Twitter)"), "@xskysharma"]) {
                 let p = pal(cx);
-                div()
-                    .id("about-x")
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.8))
-                    .on_click(|_, _, _| open_web("https://x.com/xskysharma"))
-                    .child(liquid::glass_tile("x-logo", 2.5, cx))
-                    .child(row("Follow on X (Twitter)", "@xskysharma", icon("external-link").size(rems(1.125)).text_color(p.text2), cx).flex_1())
-                    .into_any_element()
+                let mut links = div().flex().flex_wrap().gap_3().w_full();
+                for (id, label, url, colour) in [
+                    ("about-github", "GitHub", "https://github.com/xskysharma", 0xa90e37),
+                    ("about-x", "X", "https://x.com/xskysharma", 0x101016),
+                ] {
+                    links = links.child(div().id(id).flex_1().min_w(px(146.)).flex().flex_col().gap_2()
+                        .rounded(px(20.)).bg(rgb(colour)).text_color(white()).p_4().cursor_pointer()
+                        .hover(|s| s.opacity(0.88))
+                        .on_click(move |_, _, _| open_web(url))
+                        .child(div().flex().items_center().justify_between()
+                            .child(div().text_lg().font_weight(FontWeight::BOLD).child(label))
+                            .child(icon("external-link").size(rems(1.125)).text_color(white())))
+                        .child(div().text_sm().child("@xskysharma")));
+                }
+                div().flex().flex_col().gap_3().p_4().rounded(px(liquid::CARD_RADIUS))
+                    .bg(p.well()).border_1().border_color(p.rim())
+                    .child(div().flex().items_center().gap_3()
+                        .child(div().size(px(50.)).rounded_full().bg(rgb(0xb30d37)).text_color(white())
+                            .flex().items_center().justify_center().font_weight(FontWeight::BOLD).child("AS"))
+                        .child(div().flex().flex_col()
+                            .child(div().text_sm().text_color(p.text2).child("Designed and developed by"))
+                            .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child("Aakash Sharma"))))
+                    .child(links).into_any_element()
             } else {
                 div().into_any_element()
             })
-            .child(row("Developer", "Aakash Sharma", div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
             .child({
