@@ -1662,7 +1662,7 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
         cx.spawn(async move |cx| {
             let values = values.await;
             cx.update(|cx| {
-                let mut lines = vec![format!("BBM-Tube {}", crate::updater::current_version())];
+                let mut lines = vec![format!("1-play {}", crate::updater::current_version())];
                 lines.extend(player.read(cx).stats(&values).into_iter().map(|(k, v)| format!("{k}: {v}")));
                 crate::ui::copy_text_to_clipboard(lines.join("\n"), cx);
             });
@@ -2154,6 +2154,11 @@ impl PlayerView {
         let caption_on = pl.caption.is_some();
         let pl_speed = pl.speed;
         let pl_audio_only = pl.audio_only;
+        let decoded = if !pl_audio_only && pl.video_size.0 >= 100. && pl.video_size.1 >= 100. {
+            Some(quality_label(pl.current_height(), pl.current_fps()))
+        } else {
+            None
+        };
         let bar_speed_button = store::settings_snapshot().speed_button;
         let bar_picture_button = store::settings_snapshot().picture_button;
         let has_captions = pl.streams.as_ref().map(|s| !s.captions.is_empty()).unwrap_or(false);
@@ -2552,6 +2557,11 @@ impl PlayerView {
                         .child(time_text)
                         .children(catch_up),
                 )
+            })
+            .when_some(decoded.filter(|_| bar_w >= 1080.), |d, label| {
+                d.child(div().flex_none().rounded_full().px_2().py_1()
+                    .border_1().border_color(hsla(0., 0., 1., 0.28)).bg(hsla(0.61, 0.3, 0.08, 0.73))
+                    .text_xs().font_weight(FontWeight::SEMIBOLD).text_color(white()).child(label))
             })
             .when_some(chapter_title.filter(|_| !narrow && !store::settings_snapshot().hide_chapters), |d, c| {
                 d.child(
