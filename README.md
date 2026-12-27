@@ -3,18 +3,16 @@
 </p>
 <h1 align="center">1-play Premium</h1>
 <p align="center"><strong>Version 3.0.0</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
-Watch YouTube without a Google account. Keep your subscriptions, playlists and history on your device.<br>
+A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="#download-1-play-300"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About 1-play
 
-1-play is an independent, open-source YouTube player. Follow channels, save videos for offline viewing and listen with the screen off. Use picture-in-picture while you work, or rewind a live stream when the channel supports DVR.
+**1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-**Upgrading from BBM-Tube?** Back up your library in Settings, then install the matching 1-play package over your existing app. Keep BBM-Tube installed during the update to preserve your subscriptions, playlists and history.
-
-### Desktop
+### The new desktop interface
 
 The Windows and Linux app now has a calmer glass interface, a clear sidebar for Home, Shorts, Subscriptions, History, Playlists, Watch later, Favourites and Downloads, and category rows for Music, Gaming, News, Sports, Live, Fashion & Beauty and Learning. Clear glass and Focus mode can be switched from the sidebar, and voice search is always within reach.
 
@@ -34,7 +32,7 @@ The Windows and Linux app now has a calmer glass interface, a clear sidebar for 
   <img src="docs/images/desktop-channels-2.0.7.png" width="100%" alt="1-play 2.0.7 Your channels page on desktop">
 </p>
 
-### Phone
+### The new phone interface
 
 On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice. Continue watching sits at the top of Home, and downloading is clear and simple: choose Video or Sound only, pick a quality from 144p to 8K where available, choose MP4 or MKV, and add subtitles to the file if you wish.
 
@@ -81,32 +79,31 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 </tr>
 </table>
 
-## Download 1-play 3.0.0
+## What's new in 3.0.0
 
-| Platform | Download | Compatibility |
-| --- | --- | --- |
-| Android | [Phone and tablet APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk) | Android 8 or later, including foldables |
-| Android TV | [TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk) | Android TV or Google TV 8 or later |
-| Windows | [Installer](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe) | Windows 10 and 11 on x64 or ARM64 |
-| Windows portable | [x64 ZIP](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-x64-portable.zip) · [ARM64 ZIP](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-ARM64-portable.zip) | Choose x64 for Intel or AMD, ARM64 for Snapdragon |
-| Linux | [DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb) | x86-64 Ubuntu 22.04+, Debian 12+, Linux Mint or Zorin OS |
-| Linux portable | [AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-x86_64.AppImage) | Other x86-64 distributions. Allow execution before opening. |
+BBM-Tube is now **1-play**. Back up your library in Settings first, then install the matching file over your existing app without uninstalling it.
 
-[Release notes](https://github.com/xskysharma/1-play/releases/tag/v3.0.0) · [SHA-256 checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.0/SHA256SUMS.txt) · [Build from source](BUILD.md)
+- A new welcome screen explains the change of name. Open Settings, About to read it again.
+- Android has a new launcher icon, grouped settings and a floating search field with scrollable recent searches.
+- Windows and Linux have a revised About page and links to the developer's profiles.
+- Future update checks use the new 1-play repository.
 
-## What’s new in 3.0.0
+## Move your subscriptions
 
-- **Android** now keeps recent searches in a scrollable list below the floating search field. Settings are grouped by task, and the launcher has a new icon.
-- **Windows and Linux** have a redesigned About page with links to the developer’s profiles.
-- **All platforms** check the new 1-play repository for updates. Visit **Settings → About** to read about the move from BBM-Tube.
+Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Transfer subscriptions over Wi-Fi
+## Get 1-play 3.0.0
 
-1. Connect both devices to the same trusted Wi-Fi network.
-2. Open the QR option on both devices. Display the pairing code on one and scan it with the other.
-3. Choose which device to copy from, or merge both lists. Existing subscriptions stay in place.
+| Download | Best for |
+| --- | --- |
+| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
-Keep the pairing code private.
+Install the matching package over your current version to keep your library.
 
 ## Find your controls
 
@@ -125,7 +122,7 @@ Keep the pairing code private.
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.0/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer is unsigned, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.0/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
