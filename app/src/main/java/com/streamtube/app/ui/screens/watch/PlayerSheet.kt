@@ -345,7 +345,7 @@ fun PlayerSheet(
             androidx.compose.runtime.derivedStateOf {
                 val top = floatYAt()
                 val room = com.streamtube.app.ui.SeekWidth + 28.dp
-                val inTheWay = (if (rightToLeft) floatXAt() < room else floatXAt() + floatW > fullW - room) && top + floatH > fullH - bottomBarHeight - 90.dp
+                val inTheWay = (if (rightToLeft) floatXAt() < room else floatXAt() + floatW > fullW - room) && top + floatH > fullH - bottomBarHeight - 148.dp
                 // In steps, so that a dragged window doesn't rebuild the page at every frame.
                 if (television || !floating || sheet.tucked != 0 || !inTheWay) 0 to 0
                 else if (top >= statusTop + 200.dp) (((fullH - bottomBarHeight - top).value.toInt().coerceAtLeast(0) + 15) / 16 * 16) to 0

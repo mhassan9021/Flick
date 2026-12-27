@@ -124,6 +124,41 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Only decoded frames can supply this label. A requested stream may still be buffering. */
+@Composable
+internal fun PlayingResolution(
+    quality: Int,
+    dimensions: String?,
+    hidden: Boolean,
+    modifier: Modifier = Modifier,
+    television: Boolean = false,
+    automatic: Boolean = false,
+) {
+    if (hidden || quality <= 0 || dimensions.isNullOrBlank()) return
+    val label = when (quality) {
+        4320 -> "8K"
+        2160 -> "4K"
+        else -> "${quality}p"
+    }
+    val detail = if (television) dimensions.replace(" x ", " × ") else null
+    val mode = if (automatic) "Auto" else null
+    val description = remember(label, dimensions, mode) {
+        listOfNotNull("Playing $label", dimensions, mode).joinToString(", ")
+    }
+    Row(
+        modifier.videoGlass(CircleShape, writing = true)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(horizontal = if (television) 12.dp else 7.dp, vertical = if (television) 5.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (television) 16.sp else 11.sp,
+            lineHeight = if (television) 20.sp else 14.sp, maxLines = 1, softWrap = false)
+        if (detail != null) Text(detail, color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, maxLines = 1)
+        if (mode != null) Text(mode, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
 private enum class SeekSide { Back, Forward }
 
 /**
@@ -374,10 +409,15 @@ fun PlayerControls(
         val peakMs = remember(state.heatmap, length) { com.streamtube.app.data.innertube.Heatmap.peak(state.heatmap)?.let { (it * length).toLong() } }
         var offerJump by remember { mutableStateOf(false) }
         LaunchedEffect(seekTick) {
-            if (seekSide == SeekSide.Forward) { offerJump = true; delay(3500); offerJump = false }
+            // A reverse seek cancels the previous timer and clears its suggestion immediately.
+            offerJump = seekSide == SeekSide.Forward
+            if (offerJump) { delay(3500); offerJump = false }
+        }
+        val jumpAvailable by remember(peakMs) {
+            androidx.compose.runtime.derivedStateOf { offerJump && peakMs != null && peakMs > progress.positionMs + 15_000 }
         }
         AnimatedVisibility(
-            offerJump && peakMs != null && peakMs > progress.positionMs + 15_000,
+            jumpAvailable,
             Modifier.align(Alignment.BottomCenter).padding(bottom = if (fullscreen) 86.dp else 52.dp), enter = fadeIn(), exit = fadeOut(),
         ) {
             FocusSurface(onClick = { peakMs?.let { manager.seekTo((it - 2000).coerceAtLeast(0)) }; offerJump = false }, shape = RoundedCornerShape(18.dp), color = Color.White, contentColor = Color.Black) {
@@ -443,13 +483,19 @@ fun PlayerControls(
 // Dark only behind the writing at the edges: the picture itself stays as it is.
                 val edge = if (fullscreen) 0.42f else 0.26f
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = edge), 0.26f to Color.Transparent, 0.72f to Color.Transparent, 1f to Color.Black.copy(alpha = edge))))
+                // On compact screens a chapter can take the whole gap between the controls.
+                val separateBadge = !fullscreen && low && (behind || chapter != null) && controlWidth < 430.dp
+                if (separateBadge && this@BoxWithConstraints.maxHeight >= 192.dp && base.fontScale <= 1.5f) {
+                    PlayingResolution(state.playingQuality, state.renderedSize, state.audioOnly || state.error != null,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 50.dp, end = 10.dp))
+                }
                 // Top row: back, the title in fullscreen, and one capsule with autoplay, captions and settings.
                 Row(
                     fsPad.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = if (fullscreen) 10.dp else 4.dp, vertical = if (fullscreen) 8.dp else 0.dp)
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { -it }, androidx.compose.animation.slideOutVertically(glide) { -it }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimize", 44.dp, bead = 32.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
+                    GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimise", 44.dp, bead = 32.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
                     if (onPip != null) {
                         GlassButton(Icons.Rounded.PictureInPictureAlt, "Picture-in-picture", 48.dp, bead = 38.dp, onClick = onPip)
                     }
@@ -461,6 +507,11 @@ fun PlayerControls(
                     } else Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         if (low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }) { interaction++; manager.catchUp(!state.catchingUp) }
                         else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
+                    }
+                    // Keep touch targets and the chapter shortcut intact on narrow screens.
+                    if (!separateBadge && controlWidth >= (if (fullscreen) 460.dp else 330.dp) && base.fontScale <= 1.5f) {
+                        PlayingResolution(state.playingQuality, state.renderedSize, state.audioOnly || state.error != null,
+                            modifier = Modifier.padding(end = 6.dp))
                     }
                     GlassStrip {
                         if (!live && controlWidth >= 300.dp) GlassButton(Icons.Rounded.Link, "Copy a link to this moment", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) {

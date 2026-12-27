@@ -79,7 +79,6 @@ import com.streamtube.app.player.TrackOption
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.tv.TvCard
-import com.streamtube.app.ui.screens.tv.QualityTag
 import com.streamtube.app.ui.screens.tv.TvChannel
 import com.streamtube.app.ui.screens.tv.TvClock
 import com.streamtube.app.ui.screens.tv.TvPane
@@ -333,12 +332,11 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 Column(Modifier.weight(1f)) {
                     Text(state.current?.title.orEmpty(), color = Color.White, maxLines = if (lower || quick || shortScreen) 1 else 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // The picture that really plays, not the best one there is; until it does, the one that was chosen.
-                        val shown = if (state.playingQuality > 0) state.playingQuality else state.selectedQuality
                         Text(Format.meta(state.current?.channelName, state.queueTitle), Modifier.weight(1f, fill = false), color = Color.White.copy(alpha = 0.84f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (shown > 0) QualityTag(shown, Modifier.padding(start = 12.dp), large = true, exact = true, note = if (state.selectedQuality == 0) "AUTO" else null)
-                        // The device or the connection asks for less than was chosen: both are told.
-                        if (state.selectedQuality > 0 && state.playingQuality > 0 && state.playingQuality != state.selectedQuality)
+                        val hasPicture = !state.audioOnly && state.error == null
+                        PlayingResolution(state.playingQuality, state.renderedSize, !hasPicture,
+                            modifier = Modifier.padding(start = 12.dp), television = true, automatic = state.selectedQuality == 0)
+                        if (hasPicture && state.selectedQuality > 0 && state.playingQuality != state.selectedQuality)
                             Text("${QualityBadges.name(state.selectedQuality)?.takeIf { state.selectedQuality >= 2000 } ?: "${state.selectedQuality}p"} chosen", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
