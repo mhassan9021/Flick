@@ -459,13 +459,13 @@ class TvScreensTest {
             updating(0.43f); settle(800)
             for (page in listOf("Home", "Subscriptions", "Library", "History", "Settings")) {
                 if (page != "Home") open(page)
-                assertTrue("$page shows the update", says("Update to BBM-Tube"))
+                assertTrue("$page shows the update", says("Update to 1-play"))
                 shot("update_${page.lowercase()}")
                 for (i in 1..3) { if (focused(page)) break; back() }
                 press(KeyEvent.KEYCODE_DPAD_UP); settle(500)
-                assertTrue("reached from $page: ${remoteOn()}", remoteOn().any { it.contains("Update to BBM-Tube") })
+                assertTrue("reached from $page: ${remoteOn()}", remoteOn().any { it.contains("Update to 1-play") })
                 if (page == "Library") shot("update_reached")
-                back(); assertFalse("Back leaves it: ${remoteOn()}", remoteOn().isEmpty() || remoteOn().any { it.contains("Update to BBM-Tube") })
+                back(); assertFalse("Back leaves it: ${remoteOn()}", remoteOn().isEmpty() || remoteOn().any { it.contains("Update to 1-play") })
             }
             open("Home")
             state(com.streamtube.app.data.update.UpdateState.Ready(release)); assertTrue(says("Ready to install")); shot("update_ready")
@@ -473,7 +473,7 @@ class TvScreensTest {
             press(KeyEvent.KEYCODE_DPAD_UP); settle(500)
             press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue("${remoteOn()}", focused("Hide"))
             press(KeyEvent.KEYCODE_DPAD_CENTER); settle(800)
-            assertFalse("put away", says("Update to BBM-Tube")); assertFalse("the remote isn't lost", remoteOn().isEmpty())
+            assertFalse("put away", says("Update to 1-play")); assertFalse("the remote isn't lost", remoteOn().isEmpty())
             state(com.streamtube.app.data.update.UpdateState.Error("No connection", release)); assertTrue("something new shows it again", says("No connection"))
         } finally { updating(null) }
     }
@@ -500,7 +500,7 @@ class TvScreensTest {
         val id = runBlocking { c.db.downloads().insert(load("Despacito ft. Daddy Yankee", com.streamtube.app.data.db.DownloadEntity.RUNNING, 0.46f)) }
         settle(1_500); shot("${name}_resting")
         val width = compose.activity.resources.displayMetrics.widthPixels
-        for (n in listOf("BBM-Tube", "Search", "Home", "Settings", "Downloads, 46%")) {
+        for (n in listOf("1-play", "Search", "Home", "Settings", "Downloads, 46%")) {
             val b = compose.onAllNodes(hasContentDescription(n))[0].fetchSemanticsNode().boundsInRoot
             assertTrue("$n is cut: $b", b.width > 40f && b.left >= 0 && b.right <= width)
         }
@@ -518,8 +518,8 @@ class TvScreensTest {
         fun has(text: String) = compose.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
         assertTrue("pause", has("Pause: Despacito")); assertTrue("cancel", has("Cancel"))
         // The app's own update is the last row: with a large interface it is further down, and down leads to it.
-        repeat(4) { if (!focused("BBM-Tube 2.0.12")) inPanel(KeyEvent.KEYCODE_DPAD_DOWN) }
-        assertTrue("the app's update: ${remoteOn()}", focused("BBM-Tube 2.0.12"))
+        repeat(4) { if (!focused("1-play 2.0.12")) inPanel(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue("the app's update: ${remoteOn()}", focused("1-play 2.0.12"))
         shotAll("${name}_panel_update")
         repeat(4) { if (!focused("Pause: Despacito")) inPanel(KeyEvent.KEYCODE_DPAD_UP) }
         inPanel(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue("right of a download is Cancel: ${remoteOn()}", focused("Cancel"))
@@ -687,7 +687,7 @@ class TvScreensTest {
                 runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, edge); c.settings.set(com.streamtube.app.data.prefs.K.uiScale, size) }
                 if (edge == 0) show() else settle(1_500)
                 shot("name_$edge")
-                val n = compose.onNode(hasContentDescription("BBM-Tube")).fetchSemanticsNode().boundsInRoot
+                val n = compose.onNode(hasContentDescription("1-play")).fetchSemanticsNode().boundsInRoot
                 assertTrue("the name is cut: $n", n.width > 60f && n.left >= 0f)
                 val settings = compose.onNode(hasContentDescription("Settings")).fetchSemanticsNode().boundsInRoot
                 assertTrue("Settings is squeezed: $settings", settings.width > 30f)
