@@ -157,7 +157,7 @@ mod display {
                 Version: 0,
                 Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
                 Reason: REASON_CONTEXT_0 {
-                    SimpleReasonString: PWSTR(w!("BBM-Tube video playback").as_ptr().cast_mut()),
+                    SimpleReasonString: PWSTR(w!("Flick video playback").as_ptr().cast_mut()),
                 },
             };
             // The API reads the reason string during creation. The owned handle
@@ -192,7 +192,7 @@ fn apply(s: &mut IdleState) {
     }
     match display::AssertionGuard::new() {
         Ok(g) => s.guard = Some(g),
-        Err(e) => eprintln!("bbm-tube: display idle inhibit unavailable: {e}"),
+        Err(e) => eprintln!("flick: display idle inhibit unavailable: {e}"),
     }
 }
 
@@ -255,7 +255,7 @@ mod display {
         pub(super) fn new() -> Result<Self> {
             let assertion_type = CfString::from_cstr(c"PreventUserIdleDisplaySleep")
                 .ok_or_else(|| anyhow::anyhow!("CFStringCreateWithCString failed for type"))?;
-            let assertion_name = CfString::from_cstr(c"BBM-Tube video playback")
+            let assertion_name = CfString::from_cstr(c"Flick video playback")
                 .ok_or_else(|| anyhow::anyhow!("CFStringCreateWithCString failed for name"))?;
             let mut id: IOPMAssertionID = 0;
             let rc = unsafe {
@@ -296,7 +296,7 @@ fn apply(s: &mut IdleState) {
                     Ok(connection) => s.x11_guard = Some(connection),
                     Err(e) => {
                         s.failed = true;
-                        eprintln!("bbm-tube: X11 idle inhibit unavailable: {e}");
+                        eprintln!("flick: X11 idle inhibit unavailable: {e}");
                     }
                 }
             }
@@ -326,7 +326,7 @@ fn apply(s: &mut IdleState) {
             Ok(w) => s.wayland = Some(w),
             Err(e) => {
                 s.failed = true;
-                eprintln!("bbm-tube: idle inhibit unavailable: {e}");
+                eprintln!("flick: idle inhibit unavailable: {e}");
                 return;
             }
         }
@@ -337,7 +337,7 @@ fn apply(s: &mut IdleState) {
         Err(e) => {
             s.guard = None;
             s.failed = true;
-            eprintln!("bbm-tube: idle inhibit unavailable: {e}");
+            eprintln!("flick: idle inhibit unavailable: {e}");
         }
     }
 }

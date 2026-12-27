@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         ensureMediaSession()
         when {
             container.floating.show(byRemote = television) -> {
-                if (television) say("To come back: open 1-play, or press Home twice for the window's buttons")
+                if (television) say("To come back: open Flick, or press Home twice for the window's buttons")
                 moveTaskToBack(true)
             }
             hasPip -> {
@@ -252,11 +252,11 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                 enterSystemPip()
             }
             else -> {
-                say("This TV has no picture-in-picture of its own. Allow 1-play to display over other apps, then press the button again")
+                say("This TV has no picture-in-picture of its own. Allow Flick to display over other apps, then press the button again")
                 val page = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
                 runCatching { startActivity(page.setData(android.net.Uri.fromParts("package", packageName, null))) }
                     .recoverCatching { startActivity(page.setData(null)) }
-                    .onFailure { say("In the TV's settings, open Apps, Special app access, Display over other apps, and allow 1-play") }
+                    .onFailure { say("In the TV's settings, open Apps, Special app access, Display over other apps, and allow Flick") }
             }
         }
     })
@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     private fun enterSystemPip() {
         val opened = runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
-        if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for 1-play in Android's settings", android.widget.Toast.LENGTH_LONG).show()
+        if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for Flick in Android's settings", android.widget.Toast.LENGTH_LONG).show()
     }
 
     /** Whether leaving the app opens the small window. Never on a TV: there only its own button does, and Home means leaving. */

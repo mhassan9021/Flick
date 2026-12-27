@@ -499,7 +499,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun build(context: Context, inMemory: Boolean = false, name: String = "bbm.db"): AppDatabase {
+        fun build(context: Context, inMemory: Boolean = false, name: String = "flick.db"): AppDatabase {
             val b = if (inMemory) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             else Room.databaseBuilder(context, AppDatabase::class.java, name)
             return b.addCallback(seed).addMigrations(NOTICES).build()

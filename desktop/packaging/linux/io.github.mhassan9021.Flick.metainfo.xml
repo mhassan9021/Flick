@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.xskysharma.BBMTube</id>
+  <id>io.github.mhassan9021.Flick</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
-  <name>BBM-Tube</name>
-  <summary>YouTube without ads or an account</summary>
-  <developer id="io.github.xskysharma">
-    <name>Aakash Sharma</name>
+  <project_license>GPL-3.0</project_license>
+  <name>Flick</name>
+  <summary>An independent video player for the desktop</summary>
+  <developer id="io.github.mhassan9021">
+    <name>Mohamed Ahmed Hassan</name>
   </developer>
   <description>
     <p>
-      BBM-Tube is a native desktop YouTube client. It plays the video streams directly,
-      so there are no ads, and it works without a Google account.
+      Flick is a native desktop player for YouTube, for Windows and Linux. It plays
+      the video streams directly and needs no Google account.
     </p>
     <ul>
       <li>Home, Shorts, subscriptions, channels, playlists, search and live streams with chat</li>
@@ -21,9 +21,9 @@
       <li>Subscriptions, groups and history kept on your computer, with automatic backups</li>
     </ul>
   </description>
-  <launchable type="desktop-id">bbm-tube.desktop</launchable>
-  <url type="homepage">https://github.com/xskysharma/bbm-tube</url>
-  <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
+  <launchable type="desktop-id">flick.desktop</launchable>
+  <url type="homepage">https://github.com/mhassan9021/Flick</url>
+  <url type="bugtracker">https://github.com/mhassan9021/Flick/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
     <release version="2.0.12" date="2026-12-26" type="stable">

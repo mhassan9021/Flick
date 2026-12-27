@@ -120,7 +120,7 @@ impl Read for RequestReader<'_> {
 }
 
 const FORM: &str = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
-    <title>BBM-Tube</title><main><h1>BBM-Tube</h1><form method=post>\
+    <title>Flick</title><main><h1>Flick</h1><form method=post>\
     <label>YouTube link <input name=url type=url required></label> <button>Play</button></form></main>";
 
 fn reply(mut socket: TcpStream, token: &str, accept: impl FnOnce(Route) -> bool) -> std::io::Result<()> {
@@ -177,9 +177,9 @@ fn reply(mut socket: TcpStream, token: &str, accept: impl FnOnce(Route) -> bool)
                 return send(&mut socket, "400 Bad Request", "Enter a YouTube video link.");
             };
             if accept(route) {
-                send(&mut socket, "200 OK", &format!("{FORM}<p>Link sent to BBM-Tube.</p>"))
+                send(&mut socket, "200 OK", &format!("{FORM}<p>Link sent to Flick.</p>"))
             } else {
-                send(&mut socket, "503 Service Unavailable", "BBM-Tube is busy.")
+                send(&mut socket, "503 Service Unavailable", "Flick is busy.")
             }
         }
         _ => send(&mut socket, "405 Method Not Allowed", "Method not allowed"),
@@ -235,7 +235,7 @@ mod tests {
         assert!(video_route("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=15").is_some());
         assert!(video_route("https://youtu.be/dQw4w9WgXcQ").is_some());
         assert!(video_route("https://youtube.com.example.org/watch?v=dQw4w9WgXcQ").is_none());
-        assert!(video_route("bbm-tube://open?url=https://youtu.be/dQw4w9WgXcQ").is_none());
+        assert!(video_route("flick://open?url=https://youtu.be/dQw4w9WgXcQ").is_none());
         assert!(video_route("https://www.youtube.com/playlist?list=PLExample").is_none());
     }
 }

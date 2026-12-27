@@ -1,5 +1,5 @@
 //! Colours that go with the accent, and the window icon on Windows (see
-//! assets/bbm-tube.rc). On Linux the package installs the icon.
+//! assets/flick.rc). On Linux the package installs the icon.
 use gpui_kit::*;
 
 /// The accent colours on offer.

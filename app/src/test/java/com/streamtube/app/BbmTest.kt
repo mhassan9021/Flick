@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.ByteBuffer
 
-/** The parts BBM-Tube adds: transcripts, yt-dlp, downloads, bells, the replay curve and the cache. */
+/** The parts Flick adds: transcripts, yt-dlp, downloads, bells, the replay curve and the cache. */
 @RunWith(RobolectricTestRunner::class)
 class BbmTest {
     private val rolling = """

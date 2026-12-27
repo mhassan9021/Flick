@@ -7,25 +7,25 @@ here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 top="$here/../.."
 program="$1"; engine="$(realpath "$2")"; linuxdeploy="$3"; out="$4"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$top/Cargo.toml" | head -n 1)"
-id=io.github.xskysharma.BBMTube
+id=io.github.mhassan9021.Flick
 app=AppDir
 rm -rf "$app"
 mkdir -p "$out"
 
-install -Dm755 "$program" "$app/usr/bin/bbm-tube"
-strip "$app/usr/bin/bbm-tube"
-install -Dm644 "$here/bbm-tube.desktop" "$app/usr/share/applications/$id.desktop"
+install -Dm755 "$program" "$app/usr/bin/flick"
+strip "$app/usr/bin/flick"
+install -Dm644 "$here/flick.desktop" "$app/usr/share/applications/$id.desktop"
 install -Dm644 "$here/$id.metainfo.xml" "$app/usr/share/metainfo/$id.metainfo.xml"
-sed -i "s|>bbm-tube.desktop<|>$id.desktop<|" "$app/usr/share/metainfo/$id.metainfo.xml"
+sed -i "s|>flick.desktop<|>$id.desktop<|" "$app/usr/share/metainfo/$id.metainfo.xml"
 for icon in "$top"/assets/icons/*.png; do
     n="$(basename "$icon" .png)"
-    install -Dm644 "$icon" "$app/usr/share/icons/hicolor/${n}x${n}/apps/bbm-tube.png"
+    install -Dm644 "$icon" "$app/usr/share/icons/hicolor/${n}x${n}/apps/flick.png"
 done
-install -Dm644 "$top/LICENSE" "$app/usr/share/doc/bbm-tube/LICENSE"
-cp -r "$engine/licences" "$app/usr/share/doc/bbm-tube/"
+install -Dm644 "$top/LICENSE" "$app/usr/share/doc/flick/LICENSE"
+cp -r "$engine/licences" "$app/usr/share/doc/flick/"
 
 export LD_LIBRARY_PATH="$engine/lib" APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64
-export LDAI_OUTPUT="$out/BBM-Tube-$version-x86_64.AppImage"
+export LDAI_OUTPUT="$out/Flick-$version-x86_64.AppImage"
 "$linuxdeploy" --appdir "$app" --library "$engine/lib/libmpv.so.2" --output appimage
 unset LD_LIBRARY_PATH
 

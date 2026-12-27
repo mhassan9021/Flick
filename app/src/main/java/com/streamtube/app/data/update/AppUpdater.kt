@@ -122,7 +122,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         return v == version && System.currentTimeMillis() < (until.toLongOrNull() ?: 0)
     }
 
-    /** Waiting for the user to let BBM-Tube install apps, on Android's own page. */
+    /** Waiting for the user to let Flick install apps, on Android's own page. */
     private var waiting: AppRelease? = null
     /** Android's question about an install that came while the app was away. */
     private var question: Intent? = null
@@ -332,13 +332,13 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         waiting = null
         if (!isHere(release)) { fetch(release); return }
         if (!context.packageManager.canRequestPackageInstalls()) {
-            // Android asks once whether BBM-Tube may install apps; the update goes on when the user comes back.
+            // Android asks once whether Flick may install apps; the update goes on when the user comes back.
             waiting = release
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow 1-play to install apps in Android's settings, then try again", release) }
+            }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow Flick to install apps in Android's settings, then try again", release) }
             return
         }
         asked = false
@@ -380,7 +380,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     private fun latest(repo: String): AppRelease? {
         val req = Request.Builder().url("https://api.github.com/repos/$repo/releases?per_page=15")
-            .header("Accept", "application/vnd.github+json").header("User-Agent", "BBM-Tube").build()
+            .header("Accept", "application/vnd.github+json").header("User-Agent", "Flick").build()
         val body = Http.client.newCall(req).execute().use { r ->
             if (r.code == 404) error("There is no public repository called $repo")
             if (!r.isSuccessful) error("GitHub answered with HTTP ${r.code}")
@@ -425,7 +425,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         before.forEach { runCatching { installer.abandonSession(it) } }
         try {
             installer.openSession(id).use { session ->
-                session.openWrite("bbm-tube", 0, file.length()).use { out ->
+                session.openWrite("flick", 0, file.length()).use { out ->
                     file.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
@@ -463,7 +463,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             var have = part.length()
             var digest = MessageDigest.getInstance("SHA-256").apply { if (have > 0) eat(part) }
             if (have < size) {
-                val ask = Request.Builder().url(url).header("User-Agent", "BBM-Tube").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                val ask = Request.Builder().url(url).header("User-Agent", "Flick").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
                 client.newCall(ask).execute().use { r ->
                     if (!r.request.url.isHttps) error("Insecure update redirect")
                     when {
@@ -628,7 +628,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val pct = (p * 100 + 0.5f).toInt().coerceIn(0, 100)
         val open = PendingIntent.getActivity(applicationContext, 78, Intent(Intent.ACTION_VIEW, Uri.parse(Notices.CENTRE), applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(applicationContext, Notices.PROGRESS).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (pct == 100) "Verifying 1-play ${r.version}" else "Downloading 1-play ${r.version}")
+            .setContentTitle(if (pct == 100) "Verifying Flick ${r.version}" else "Downloading Flick ${r.version}")
             .setContentText("$pct%  ·  ${r.apkSize * pct / 100 / 1_048_576} of ${r.apkSize / 1_048_576} MB")
             .setProgress(100, pct, pct == 0).setShowWhen(false)
             .setStyle(NotificationCompat.ProgressStyle().setProgress(pct).setProgressIndeterminate(pct == 0))

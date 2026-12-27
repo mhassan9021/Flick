@@ -425,7 +425,7 @@ pub fn open_outside(what: impl Into<std::ffi::OsString>) {
     let what = what.into();
     std::thread::spawn(move || {
         if let Err(e) = open::that_detached(&what) {
-            eprintln!("bbm-tube: could not open {}: {e}", what.to_string_lossy());
+            eprintln!("flick: could not open {}: {e}", what.to_string_lossy());
         }
     });
 }
@@ -788,12 +788,12 @@ pub fn copy_text_to_clipboard(text: String, cx: &mut App) {
     toast(cx, crate::i18n::t("Copied to clipboard"));
 }
 
-/// The 1-play app logo.
+/// The Flick app logo.
 pub fn logo(size: Pixels) -> Img {
     img("brand/logo.png").size(size).flex_none()
 }
 
-/// The "1-play" wordmark next to the logo.
+/// The "Flick" wordmark next to the logo.
 pub fn wordmark(cx: &App) -> Div {
     let p = pal(cx);
     div()
@@ -802,7 +802,7 @@ pub fn wordmark(cx: &App) -> Div {
         .text_lg()
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(if p.dark { 0xffffff } else { 0x0b0b11 }))
-        .child("1-play")
+        .child("Flick")
 }
 
 /// "Premium" on rose glass, beneath the app's name.

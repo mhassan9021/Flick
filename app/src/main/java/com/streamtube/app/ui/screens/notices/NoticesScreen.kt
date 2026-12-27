@@ -281,7 +281,7 @@ private fun UpdateStrip() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WovenIcon(R.drawable.ic_logo_badge, 42.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("1-play ${release.version}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Flick ${release.version}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(updateLine(state), style = MaterialTheme.typography.bodySmall, color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when (state) {
@@ -302,7 +302,7 @@ private fun UpdateStrip() {
     }
 }
 
-/** Whether Android shows BBM-Tube's notifications, looked at again on each return from its settings. */
+/** Whether Android shows Flick's notifications, looked at again on each return from its settings. */
 @Composable
 private fun rememberAllowed(): Pair<Boolean, () -> Unit> {
     val c = LocalContainer.current
@@ -341,7 +341,7 @@ private fun PermissionCard() {
 
 /** After "Turn on every bell": also says when Android would keep them silent. */
 internal fun bellsToast(n: Int, c: com.streamtube.app.AppContainer, actions: com.streamtube.app.ui.AppActions, context: Context) {
-    if (n > 0 && !c.notices.allowed()) actions.toast("Bells are on, but Android blocks 1-play's notifications", "Allow") { openNoticeSettings(context) }
+    if (n > 0 && !c.notices.allowed()) actions.toast("Bells are on, but Android blocks Flick's notifications", "Allow") { openNoticeSettings(context) }
     else actions.toast(if (n == 0) "Subscribe to a channel first" else "Bells are on for all your channels")
 }
 

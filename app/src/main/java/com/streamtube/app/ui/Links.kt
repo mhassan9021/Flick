@@ -167,16 +167,16 @@ fun LinkSetupPanel(onDismiss: () -> Unit) = GlassSheet(onDismiss) {
     var hadTheirs by remember { mutableStateOf(theirs) }
     if (theirs) hadTheirs = true
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (ours == true) "YouTube links open here" else "Open YouTube links in 1-play", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (ours == true) "YouTube links open here" else "Open YouTube links in Flick", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            if (ours == true) "Tap a YouTube link in any app and 1-play plays it, from the moment the link names."
+            if (ours == true) "Tap a YouTube link in any app and Flick plays it, from the moment the link names."
             else "Android asks you to allow this once. After that a YouTube link in any app opens here.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         var n = 1
         if (hadTheirs) Step(n++, "Free the links from YouTube", "Turn off \"Open supported links\" on YouTube's page", done = !theirs) { LinkSetup.openPage(context, youTube = true) }
-        Step(n, "Give them to 1-play", "Turn on \"Open supported links\", then tap \"Add link\" and tick every address", done = ours == true) { LinkSetup.openPage(context) }
-        Text("In any other case, tap Share on a video and choose 1-play.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Step(n, "Give them to Flick", "Turn on \"Open supported links\", then tap \"Add link\" and tick every address", done = ours == true) { LinkSetup.openPage(context) }
+        Text("In any other case, tap Share on a video and choose Flick.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PanelButton(onDismiss, main = ours == true) { Text(if (ours == true) "Done" else "Later") }
     }
 }

@@ -61,7 +61,7 @@ class UpdateCardTest {
 
         Independently developed and maintained by **Somebody**.
     """.trimIndent()
-    private val release = AppRelease("1.0.9", notes, "BBM-Tube-1.0.9.apk", "https://example.com/a.apk", 117_000_000, "a".repeat(64))
+    private val release = AppRelease("1.0.9", notes, "Flick-1.0.9.apk", "https://example.com/a.apk", 117_000_000, "a".repeat(64))
 
     private fun card(name: String, state: UpdateState, television: Boolean = false, theme: String = "dark", press: String? = null): Int {
         var updates = 0

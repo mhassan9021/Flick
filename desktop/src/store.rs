@@ -539,7 +539,7 @@ impl Default for Settings {
             notify_hurried: true,
             notify_fullscreen_hold: true,
             download_dir: dirs::download_dir()
-                .map(|d| d.join("BBM-Tube").to_string_lossy().into_owned())
+                .map(|d| d.join("Flick").to_string_lossy().into_owned())
                 .unwrap_or_default(),
             download_dir_chosen: false,
             download_format: "1080".into(),
@@ -826,7 +826,7 @@ pub fn flush() {
     if SETTINGS_UNSAVED.swap(false, Ordering::SeqCst) {
         let s = settings_snapshot();
         if let Err(e) = write_settings_file(&s) {
-            eprintln!("bbm-tube: could not save the settings: {e}");
+            eprintln!("flick: could not save the settings: {e}");
         }
         let _ = save_setting_json("settings", &*s);
     }
@@ -896,7 +896,7 @@ fn make_private(dir: &std::path::Path) {
 fn make_private(_dir: &std::path::Path) {}
 
 /// The "Data" folder next to the executable, when a `portable.txt` sits beside it.
-/// (The release zip's `bbm-tube.portable` only tells the updater how the app
+/// (The release zip's `flick.portable` only tells the updater how the app
 /// was installed; it doesn't move the profile.)
 #[cfg_attr(test, allow(dead_code))]
 pub fn portable_data_dir() -> Option<PathBuf> {
@@ -909,7 +909,7 @@ pub fn data_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         // a separate profile (portable use, clean test runs)
-        if let Some(d) = std::env::var_os("BBMTUBE_DATA_DIR").filter(|d| !d.is_empty()) {
+        if let Some(d) = std::env::var_os("FLICK_DATA_DIR").filter(|d| !d.is_empty()) {
             let d = PathBuf::from(d);
             let _ = std::fs::create_dir_all(&d);
             make_private(&d);
@@ -918,7 +918,7 @@ pub fn data_dir() -> PathBuf {
         // tests never touch the real profile
         #[cfg(test)]
         {
-            let d = std::env::temp_dir().join(format!("bbm-tube-test-{}", std::process::id()));
+            let d = std::env::temp_dir().join(format!("flick-test-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&d);
             return d;
         }
@@ -940,7 +940,7 @@ fn system_data_dir() -> PathBuf {
         return d;
     }
     let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
-    let d = base.join("BBM-Tube");
+    let d = base.join("Flick");
     // carry over data from the app's previous name
     let old = base.join("Ferrotube");
     if !d.exists() && old.exists() {
@@ -951,13 +951,13 @@ fn system_data_dir() -> PathBuf {
     // A -wal/-shm left without its database belongs to some other copy of it;
     // SQLite would replay it onto whatever database is put there next and
     // damage it, so drop it before anything opens the database.
-    if !d.join("bbm-tube.db").exists() {
-        let _ = std::fs::remove_file(d.join("bbm-tube.db-wal"));
-        let _ = std::fs::remove_file(d.join("bbm-tube.db-shm"));
+    if !d.join("flick.db").exists() {
+        let _ = std::fs::remove_file(d.join("flick.db-wal"));
+        let _ = std::fs::remove_file(d.join("flick.db-shm"));
     }
-    if !d.join("bbm-tube.db").exists() && d.join("ferrotube.db").exists() {
+    if !d.join("flick.db").exists() && d.join("ferrotube.db").exists() {
         for ext in ["", "-wal", "-shm"] {
-            let _ = std::fs::rename(d.join(format!("ferrotube.db{ext}")), d.join(format!("bbm-tube.db{ext}")));
+            let _ = std::fs::rename(d.join(format!("ferrotube.db{ext}")), d.join(format!("flick.db{ext}")));
         }
     }
     d
@@ -990,14 +990,14 @@ fn open_checked(path: &std::path::Path) -> Connection {
     // Another copy of the app has the database open: moving the file away under it
     // would split its writes from ours. Repair at the next start instead.
     if crate::links::other_instance_running() {
-        eprintln!("bbm-tube: the database failed its check; it is repaired when no other copy is running");
+        eprintln!("flick: the database failed its check; it is repaired when no other copy is running");
         return conn;
     }
-    eprintln!("bbm-tube: the database failed its check, rebuilding it");
+    eprintln!("flick: the database failed its check, rebuilding it");
     let fresh = path.with_extension("db.rebuild");
     let _ = std::fs::remove_file(&fresh);
     if let Err(e) = rebuild_into(&conn, &fresh) {
-        eprintln!("bbm-tube: couldn't rebuild the database: {e}");
+        eprintln!("flick: couldn't rebuild the database: {e}");
         let _ = std::fs::remove_file(&fresh);
         return conn;
     }
@@ -1006,7 +1006,7 @@ fn open_checked(path: &std::path::Path) -> Connection {
     let damaged = path.with_extension(format!("db.damaged-{stamp}"));
     let side = |base: &std::path::Path, ext: &str| PathBuf::from(format!("{}{ext}", base.display()));
     let reopen = |why: &str| {
-        eprintln!("bbm-tube: {why}; keeping the database as it is");
+        eprintln!("flick: {why}; keeping the database as it is");
         Connection::open(path).expect("open db")
     };
     if std::fs::rename(path, &damaged).is_err() {
@@ -1104,7 +1104,7 @@ fn rebuild_into(old: &Connection, fresh: &std::path::Path) -> Result<()> {
 pub(crate) fn db() -> &'static Mutex<Connection> {
     static DB: OnceLock<Mutex<Connection>> = OnceLock::new();
     DB.get_or_init(|| {
-        let conn = open_checked(&data_dir().join("bbm-tube.db"));
+        let conn = open_checked(&data_dir().join("flick.db"));
         // WAL mode is crash-safe with synchronous=NORMAL and avoids an fsync
         // on every 5-second playback progress save.
         conn.execute_batch(&format!("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=8000; {TABLES}"))
@@ -1130,7 +1130,7 @@ pub(crate) fn reader() -> parking_lot::MutexGuard<'static, Connection> {
     static POOL: OnceLock<Vec<Mutex<Connection>>> = OnceLock::new();
     let main = db();
     let pool = POOL.get_or_init(|| {
-        let path = data_dir().join("bbm-tube.db");
+        let path = data_dir().join("flick.db");
         let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
         (0..3)
             .map_while(|_| {
@@ -1147,7 +1147,7 @@ pub(crate) fn reader() -> parking_lot::MutexGuard<'static, Connection> {
 /// Moves finished writes from the log into the database file. It waits for the disk, so it runs on
 /// background threads; the limit in [`db`] is only there for when none of them comes by.
 pub(crate) fn checkpoint() {
-    if let Ok(conn) = Connection::open(data_dir().join("bbm-tube.db")) {
+    if let Ok(conn) = Connection::open(data_dir().join("flick.db")) {
         let _ = conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
     }
 }
@@ -1448,7 +1448,7 @@ pub fn history_add(v: &VideoItem) {
         Ok(())
     })();
     if let Err(error) = result {
-        eprintln!("bbm-tube: could not save watch history: {error}");
+        eprintln!("flick: could not save watch history: {error}");
     }
 }
 
@@ -1473,7 +1473,7 @@ pub fn history_import(v: &VideoItem, watched_at: Option<i64>, progress: f64, dur
         Ok(())
     })();
     if let Err(error) = &result {
-        eprintln!("bbm-tube: could not import a history entry: {error}");
+        eprintln!("flick: could not import a history entry: {error}");
     }
     result.is_ok()
 }
@@ -1491,7 +1491,7 @@ pub fn history_fill_details(v: &VideoItem) {
         "UPDATE history SET json=?2 WHERE video_id=?1 AND json_extract(json, '$.title') = ''",
         params![v.id, j],
     ) {
-        eprintln!("bbm-tube: could not update watch history: {error}");
+        eprintln!("flick: could not update watch history: {error}");
     }
     history_changed();
 }
@@ -1533,7 +1533,7 @@ pub fn history_progress(video_id: &str, progress: f64, duration: f64) {
     }
     let result = write_local_progress(&mut db().lock(), video_id, progress, duration, chrono::Utc::now().timestamp_millis());
     if let Err(error) = result {
-        eprintln!("bbm-tube: could not save playback position: {error}");
+        eprintln!("flick: could not save playback position: {error}");
     }
 }
 
@@ -1820,7 +1820,7 @@ fn merge_remote_history(
 
 pub fn history_remove(video_id: &str) {
     if let Err(error) = try_history_remove(video_id) {
-        eprintln!("bbm-tube: could not remove watch history: {error}");
+        eprintln!("flick: could not remove watch history: {error}");
     }
 }
 
@@ -1854,7 +1854,7 @@ pub fn history_clear() {
         Ok(())
     })();
     if let Err(error) = result {
-        eprintln!("bbm-tube: could not clear watch history: {error}");
+        eprintln!("flick: could not clear watch history: {error}");
     }
 }
 
@@ -2489,7 +2489,7 @@ mod settings_tests {
         let dir = std::env::temp_dir().join(format!("st-rebuild-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("bbm-tube.db");
+        let path = dir.join("flick.db");
         {
             let c = Connection::open(&path).unwrap();
             c.execute_batch(TABLES).unwrap();
@@ -2536,9 +2536,9 @@ mod settings_tests {
         let live = dir.join("live");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&live).unwrap();
-        let path = dir.join("bbm-tube.db");
+        let path = dir.join("flick.db");
         {
-            let c = Connection::open(live.join("bbm-tube.db")).unwrap();
+            let c = Connection::open(live.join("flick.db")).unwrap();
             c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;").unwrap();
             c.execute_batch(TABLES).unwrap();
             c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
@@ -2551,7 +2551,7 @@ mod settings_tests {
             }
             // copy the files as they are on disk while the connection still has them open
             for ext in ["", "-wal"] {
-                std::fs::copy(live.join(format!("bbm-tube.db{ext}")), dir.join(format!("bbm-tube.db{ext}"))).unwrap();
+                std::fs::copy(live.join(format!("flick.db{ext}")), dir.join(format!("flick.db{ext}"))).unwrap();
             }
         }
         {
@@ -2560,7 +2560,7 @@ mod settings_tests {
             f.seek(SeekFrom::Start(4096 * 6)).unwrap();
             f.write_all(&[0xAB; 64]).unwrap();
         }
-        assert!(dir.join("bbm-tube.db-wal").exists());
+        assert!(dir.join("flick.db-wal").exists());
         let c = open_checked(&path);
         let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
         assert_eq!(ok, "ok");
@@ -2636,8 +2636,8 @@ pub fn sync_autostart() {
             const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
             let mut cmd = std::process::Command::new("reg");
             match (on, exe) {
-                (true, Some(exe)) => cmd.args(["add", KEY, "/v", "BBM-Tube", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" {}", exe.display(), AUTOSTART_ARG)),
-                _ => cmd.args(["delete", KEY, "/v", "BBM-Tube", "/f"]),
+                (true, Some(exe)) => cmd.args(["add", KEY, "/v", "Flick", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" {}", exe.display(), AUTOSTART_ARG)),
+                _ => cmd.args(["delete", KEY, "/v", "Flick", "/f"]),
             };
             let _ = cmd.creation_flags(0x0800_0000).output(); // CREATE_NO_WINDOW
         });

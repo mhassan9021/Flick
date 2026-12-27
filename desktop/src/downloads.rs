@@ -825,7 +825,7 @@ pub fn open_external_at(id: &str, time: f64, cx: &mut App) {
     cx.spawn(async move |cx| {
         let res = crate::ui::blocking(move || launch_external(&id, time, &custom)).await;
         let _ = cx.update(|cx| match res {
-            Ok(name) => toast(cx, tf!("Playing in {0}. Keep BBM-Tube open while it plays", name)),
+            Ok(name) => toast(cx, tf!("Playing in {0}. Keep Flick open while it plays", name)),
             Err(e) => toast(cx, tf!("Couldn't open a video player: {0}", e)),
         });
     })
@@ -863,7 +863,7 @@ pub fn detect_player() -> Option<(&'static str, String)> {
 
 /// Resolves the streams and starts a player on them. The streams are served by the
 /// app's local proxy (YouTube refuses the open-ended requests media players make),
-/// so playback keeps working only while BBM-Tube is open.
+/// so playback keeps working only while Flick is open.
 fn launch_external(id: &str, time: f64, custom: &str) -> anyhow::Result<String> {
     let info = streams::get_streams(id)?;
     let s = store::settings_snapshot();
@@ -950,7 +950,7 @@ fn open_with_default(info: &crate::api::types::StreamInfo, start: Option<u64>) -
     m3u.push('\n');
     // in the app's own (private) folder: a fixed name in the shared /tmp could be a
     // symlink another user planted
-    let path = store::data_dir().join("bbm-tube-play.m3u");
+    let path = store::data_dir().join("flick-play.m3u");
     std::fs::write(&path, m3u)?;
     open::that(&path)?;
     Ok(translate("your default player").into())
@@ -1629,7 +1629,7 @@ mod pause_tests {
 
     /// Runs a stand-in for yt-dlp that reports its pace, writes a part and waits.
     fn stopped(pause: bool) -> (Pace, f32, bool) {
-        let dir = std::env::temp_dir().join(format!("bbm-pause-{}-{pause}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("flick-pause-{}-{pause}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let bin = dir.join("yt-dlp");
         let part = dir.join("T [abcdefghijk].f137.mp4.part");

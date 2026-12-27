@@ -265,7 +265,7 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
 internal fun PlayIdentity() {
     PlayMark(Modifier.size(112.dp))
     Spacer(Modifier.height(14.dp))
-    Text("1-play", fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
+    Text("Flick", fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-1).sp, color = MaterialTheme.colorScheme.onSurface)
     Spacer(Modifier.height(6.dp))
     PremiumBadge()
@@ -292,7 +292,7 @@ internal fun WelcomeToPlay(onContinue: () -> Unit) {
             Text("A new home for YouTube", style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, color = colours.onSurface,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text("BBM-Tube is now 1-play", color = colours.onSurface, fontWeight = FontWeight.SemiBold)
+            Text("Flick is now Flick", color = colours.onSurface, fontWeight = FontWeight.SemiBold)
             Text("If you’ve updated, your subscriptions, playlists and settings are still here. You can keep watching without an account.", color = colours.onSurfaceVariant)
             Text(if (tv) "Choose the microphone in the top menu to search by voice. Open Downloads to manage saved videos."
                 else "Use the microphone above Search to find videos by voice. Tap the download bar to see your transfers.",

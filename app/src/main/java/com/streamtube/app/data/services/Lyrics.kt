@@ -27,7 +27,7 @@ object Lyrics {
 
     private fun search(query: String, durationSec: Long, artist: String? = null): SongLyrics? {
         val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder().addQueryParameter("q", query).build()
-        val text = Http.client.newCall(Request.Builder().url(url).header("User-Agent", "BBM-Tube").build()).execute().use { r ->
+        val text = Http.client.newCall(Request.Builder().url(url).header("User-Agent", "Flick").build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("LRCLIB answered HTTP ${r.code}")
             r.body.string()
         }

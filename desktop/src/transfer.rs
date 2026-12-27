@@ -130,7 +130,7 @@ struct Wire(LessSafeKey);
 
 impl Wire {
     fn new(key: &[u8; KEY_BYTES]) -> Self {
-        let secret = Sha256::new().chain_update(b"bbm-tube transfer 1").chain_update(key).finalize();
+        let secret = Sha256::new().chain_update(b"flick transfer 1").chain_update(key).finalize();
         Self(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &secret).expect("a key of 32 bytes")))
     }
 
@@ -172,7 +172,7 @@ impl Wire {
             Ok(out)
         };
         let size = u32::from_be_bytes(read(4)?.try_into().unwrap()) as usize;
-        ensure!((29..=MAX_BYTES).contains(&size), "not a BBM-Tube device");
+        ensure!((29..=MAX_BYTES).contains(&size), "not a Flick device");
         Ok(serde_json::from_slice(&self.unlock(&read(size)?, from)?)?)
     }
 }

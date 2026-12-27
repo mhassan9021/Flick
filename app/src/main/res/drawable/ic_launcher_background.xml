@@ -3,15 +3,17 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="1080" android:viewportHeight="1080">
-    <path android:fillColor="#000000" android:pathData="M0,0 H1080 V1080 H0 Z" />
-    <!-- Match the themed icon's path and safe area. -->
-    <group android:translateX="-87" android:translateY="70">
-        <path android:pathData="M426 377 Q426 354 447 341 L644 220 Q657 212 673 212 H750 Q787 212 787 251 V643 H812 Q842 643 842 674 V690 Q842 721 811 721 H542 Q512 721 512 690 V674 Q512 643 542 643 H590 V398 L474 458 Q426 478 426 432 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient android:type="linear" android:startX="480" android:startY="470"
-                    android:endX="815" android:endY="410" android:startColor="#FF0036" android:endColor="#FF6B60" />
-            </aapt:attr>
-        </path>
-        <path android:fillColor="#FFFFFF" android:pathData="M641 453 Q641 431 663 441 L739 487 Q755 500 739 513 L664 561 Q641 570 641 548 Z" />
-    </group>
+    <path android:fillColor="#121722" android:pathData="M0,0 H1080 V1080 H0 Z" />
+    <!-- The mark: a play triangle whose left edge bows inward, so it reads as a flick of motion. -->
+    <path android:pathData="M392 297 Q508 540 392 783 L835 540 Z"
+        android:strokeWidth="59" android:strokeLineJoin="round" android:strokeLineCap="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="363" android:startY="268"
+                android:endX="865" android:endY="812" android:startColor="#FFC652" android:endColor="#FF4A2E" />
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="363" android:startY="268"
+                android:endX="865" android:endY="812" android:startColor="#FFC652" android:endColor="#FF4A2E" />
+        </aapt:attr>
+    </path>
 </vector>

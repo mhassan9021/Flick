@@ -436,9 +436,9 @@ mod platform {
     use std::collections::HashMap;
     use zbus::zvariant::Value;
 
-    const DEFAULT_DESKTOP_ID: &str = "bbm-tube";
-    const APPIMAGE_DESKTOP_ID: &str = "io.github.xskysharma.BBMTube";
-    const LAUNCHER_PATH: &str = "/com/canonical/unity/launcherentry/bbm-tube";
+    const DEFAULT_DESKTOP_ID: &str = "flick";
+    const APPIMAGE_DESKTOP_ID: &str = "io.github.mhassan9021.Flick";
+    const LAUNCHER_PATH: &str = "/com/canonical/unity/launcherentry/flick";
     const LAUNCHER_IFACE: &str = "com.canonical.Unity.LauncherEntry";
 
     fn format_app_uri(desktop_id: &str) -> String {
@@ -700,30 +700,30 @@ mod tests {
     #[test]
     fn linux_app_uri_handles_flatpak_snap_appimage_and_native() {
         assert_eq!(
-            platform::resolve_app_uri(Some("io.github.xskysharma.BBMTube"), None, None, false),
-            "application://io.github.xskysharma.BBMTube.desktop"
+            platform::resolve_app_uri(Some("io.github.mhassan9021.Flick"), None, None, false),
+            "application://io.github.mhassan9021.Flick.desktop"
         );
-        let flatpak_info = "[Application]\nname=io.github.xskysharma.BBMTube\nruntime=org.freedesktop.Platform/x86_64/24.08\n";
+        let flatpak_info = "[Application]\nname=io.github.mhassan9021.Flick\nruntime=org.freedesktop.Platform/x86_64/24.08\n";
         assert_eq!(
             platform::resolve_app_uri(None, Some(flatpak_info), None, false),
-            "application://io.github.xskysharma.BBMTube.desktop"
+            "application://io.github.mhassan9021.Flick.desktop"
         );
         assert_eq!(
             platform::resolve_app_uri(
                 None,
                 None,
-                Some("/var/lib/snapd/desktop/applications/bbm-tube_bbm-tube.desktop"),
+                Some("/var/lib/snapd/desktop/applications/flick_flick.desktop"),
                 false
             ),
-            "application://bbm-tube_bbm-tube.desktop"
+            "application://flick_flick.desktop"
         );
         assert_eq!(
             platform::resolve_app_uri(None, None, None, true),
-            "application://io.github.xskysharma.BBMTube.desktop"
+            "application://io.github.mhassan9021.Flick.desktop"
         );
         assert_eq!(
             platform::resolve_app_uri(None, None, None, false),
-            "application://bbm-tube.desktop"
+            "application://flick.desktop"
         );
     }
 }

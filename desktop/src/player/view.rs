@@ -1662,7 +1662,7 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
         cx.spawn(async move |cx| {
             let values = values.await;
             cx.update(|cx| {
-                let mut lines = vec![format!("1-play {}", crate::updater::current_version())];
+                let mut lines = vec![format!("Flick {}", crate::updater::current_version())];
                 lines.extend(player.read(cx).stats(&values).into_iter().map(|(k, v)| format!("{k}: {v}")));
                 crate::ui::copy_text_to_clipboard(lines.join("\n"), cx);
             });

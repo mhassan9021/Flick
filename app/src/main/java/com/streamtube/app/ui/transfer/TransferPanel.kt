@@ -196,7 +196,7 @@ private fun Backups() {
         }
         Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { pick { saveChannels.launch("bbm_tube_subscriptions.json") } }
-            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("bbm_tube_backup.json") } }
+            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("flick_backup.json") } }
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.22f) }))
@@ -206,12 +206,12 @@ private fun Backups() {
             Icon(Icons.Rounded.FileOpen, null, Modifier.size(26.dp))
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Import a file", style = MaterialTheme.typography.titleMedium)
-                Text("YouTube (Google Takeout), NewPipe, FreeTube, OPML or 1-play", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("YouTube (Google Takeout), NewPipe, FreeTube, OPML or Flick", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val auto = s.autoBackupDays > 0
-        val where = if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/BBM-Tube/Backups" else "in the app's own folder, which goes with the app"
+        val where = if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/Flick/Backups" else "in the app's own folder, which goes with the app"
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                 .toggleable(auto, role = androidx.compose.ui.semantics.Role.Switch) { on -> c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.autoBackupDays, if (on) 7 else 0) } }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -313,7 +313,7 @@ private fun ColumnScope.CodeAndSteps(code: TransferCode?, news: TransferEvent?) 
     if (code == null) { NoNetwork(); return }
     QrCode(code.link, Modifier.size(272.dp))
     Text(
-        "On the other phone, open 1-play, press the QR button at the top and scan this. On a computer, type:",
+        "On the other phone, open Flick, press the QR button at the top and scan this. On a computer, type:",
         Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
     )
     Text(code.typed, Modifier.padding(top = 6.dp, bottom = 14.dp), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
@@ -331,7 +331,7 @@ private fun TelevisionPanel(onDismiss: () -> Unit) {
                     Column(Modifier.padding(start = 28.dp).weight(1f)) {
                         Text("Move your channels", style = MaterialTheme.typography.headlineMedium)
                         Text("To or from a phone, without a Google account.", Modifier.padding(top = 2.dp, bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Step(1, "Open 1-play on your phone, on the same Wi-Fi.")
+                        Step(1, "Open Flick on your phone, on the same Wi-Fi.")
                         Step(2, "Press the QR button at the top, and point the camera here.")
                         Step(3, "Choose on the phone: TV to phone, phone to TV, or both.")
                         if (code != null) {
@@ -368,7 +368,7 @@ private fun ReadCode(link: String?, scans: Boolean, onDismiss: () -> Unit) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var at by remember { mutableStateOf<Reading>(link?.let { l -> TransferCode.read(l)?.let { Reading.Asks(it) } ?: Reading.Failed("This link isn't a 1-play code.", null) } ?: Reading.Looking) }
+    var at by remember { mutableStateOf<Reading>(link?.let { l -> TransferCode.read(l)?.let { Reading.Asks(it) } ?: Reading.Failed("This link isn't a Flick code.", null) } ?: Reading.Looking) }
 
     fun connect(code: TransferCode) {
         at = Reading.Connecting(code)
@@ -562,5 +562,5 @@ private fun TypeCode(onText: (String) -> Boolean) {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         )
     }
-    Text(if (wrong) "Check the letters: this isn't a 1-play code" else "$letters of 26", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = if (wrong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if (wrong) "Check the letters: this isn't a Flick code" else "$letters of 26", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = if (wrong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }

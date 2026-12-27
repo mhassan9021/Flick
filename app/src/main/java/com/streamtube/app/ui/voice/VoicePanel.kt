@@ -100,7 +100,7 @@ fun VoicePanel(onClose: (said: String?, resume: () -> Unit) -> Unit) {
         runCatching { window.launch(ask) }.onFailure { missing = why }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        if (yes) ready = true else other("Allow the microphone for 1-play in your device's settings to search by voice.")
+        if (yes) ready = true else other("Allow the microphone for Flick in your device's settings to search by voice.")
     }
     LaunchedEffect(Unit) {
         when {

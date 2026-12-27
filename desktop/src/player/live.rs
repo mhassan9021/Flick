@@ -281,10 +281,10 @@ mod tests {
 
     /// The real video engine rewinding a live broadcast.
     #[test]
-    #[ignore = "needs libmpv and BBMTUBE_TEST_SEGMENTS=<folder of 2 s segments>"]
+    #[ignore = "needs libmpv and FLICK_TEST_SEGMENTS=<folder of 2 s segments>"]
     fn mpv_rewinds_and_returns_to_live() {
         use std::time::Duration;
-        let (url, asked) = broadcast(std::env::var_os("BBMTUBE_TEST_SEGMENTS").expect("BBMTUBE_TEST_SEGMENTS").into());
+        let (url, asked) = broadcast(std::env::var_os("FLICK_TEST_SEGMENTS").expect("FLICK_TEST_SEGMENTS").into());
         let mpv = crate::player::mpv::Mpv::new(
             &[("vo", "libmpv"), ("ao", "null"), ("config", "no"), ("cache", "yes"), ("force-seekable", "yes"), ("demuxer-readahead-secs", "40")],
             |_| {},
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     #[ignore = "network"]
     fn real_streams_have_a_window() {
-        let ids = std::env::var("BBMTUBE_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
+        let ids = std::env::var("FLICK_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
         for id in ids.split(',') {
             let info = match crate::api::streams::get_streams(id) {
                 Ok(info) => info,

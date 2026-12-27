@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// How the system knows whose notifications these are. On Linux it is the name of the desktop entry.
-pub const APP_ID: &str = if cfg!(windows) { "BBMTube.Desktop" } else { "bbm-tube" };
+pub const APP_ID: &str = if cfg!(windows) { "Flick.Desktop" } else { "flick" };
 /// The list keeps this many.
 const MOST: usize = 200;
 /// Only videos from the last two days are news; what came out while the app was closed longer isn't.
@@ -31,7 +31,7 @@ const CHANNELS_PER_MINUTE: usize = 60;
 /// How often the clock is looked at.
 const TICK: u64 = 20;
 const CHECKED_AT: &str = "notices_checked_at";
-const LINK: &str = "bbm-tube://notice/";
+const LINK: &str = "flick://notice/";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -363,7 +363,7 @@ pub fn update(tag: &str, ready: bool, cx: &mut App) {
     let n = Notice {
         key: format!("u:{tag}"),
         kind: Kind::Update,
-        title: format!("1-play {}", tag.trim_start_matches(['v', 'V'])),
+        title: format!("Flick {}", tag.trim_start_matches(['v', 'V'])),
         text: if ready { "ready" } else { "available" }.into(),
         image: String::new(),
         target: tag.to_string(),
@@ -444,7 +444,7 @@ fn show(title: &str, body: &str, link: String, sound: bool, cx: &mut App) {
 /// The "Send a test" button: shown whatever the hour.
 pub fn test(cx: &mut App) {
     let sound = store::settings_snapshot().notify_sound;
-    show(t("Notifications work"), t("This is how 1-play tells you about new videos, downloads and updates."), LINK.to_string(), sound, cx);
+    show(t("Notifications work"), t("This is how Flick tells you about new videos, downloads and updates."), LINK.to_string(), sound, cx);
 }
 
 fn announce(news: Vec<Notice>, cx: &mut App) {
@@ -478,7 +478,7 @@ fn announce(news: Vec<Notice>, cx: &mut App) {
 }
 
 pub fn init(cx: &mut App) {
-    cx.set_app_identity(APP_ID, "1-play");
+    cx.set_app_identity(APP_ID, "Flick");
     crate::feed::load_newest();
     {
         let conn = store::db().lock();
@@ -687,7 +687,7 @@ mod tests {
         let l = link("d:abc_-1:mp4 720");
         assert_eq!(key_from_link(&l).as_deref(), Some("d:abc_-1:mp4 720"));
         assert_eq!(key_from_link(LINK).as_deref(), Some(""));
-        assert_eq!(key_from_link("bbm-tube://open?url=x"), None);
+        assert_eq!(key_from_link("flick://open?url=x"), None);
         assert!(crate::ui::app::route_from_link(&l).is_none());
     }
 }

@@ -151,7 +151,7 @@ mod shortcut_tests {
     }
 }
 
-/// The page a YouTube (or `bbm-tube:`) link opens, if it's one we understand.
+/// The page a YouTube (or `flick:`) link opens, if it's one we understand.
 pub fn route_from_link(arg: &str) -> Option<Route> {
     let arg = crate::links::normalize(arg);
     let search_arg = arg
@@ -204,7 +204,7 @@ mod link_tests {
 
     #[test]
     fn links_keep_time_and_playlist() {
-        let r = route_from_link("bbm-tube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26t%3D1m30s%26list%3DPL123");
+        let r = route_from_link("flick://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26t%3D1m30s%26list%3DPL123");
         assert!(matches!(r, Some(Route::Watch { ref id, playlist: Some(ref l), start: Some(s) }) if id == "dQw4w9WgXcQ" && l == "PL123" && s == 90.0), "{r:?}");
         let r = route_from_link("https://youtu.be/dQw4w9WgXcQ?t=42");
         assert!(matches!(r, Some(Route::Watch { start: Some(s), playlist: None, .. }) if s == 42.0), "{r:?}");
@@ -1096,7 +1096,7 @@ mod tab_playback_smoke {
     #[::core::prelude::v1::test]
     #[ignore = "starts native windows and plays public YouTube videos"]
     fn tabs_keep_playing_and_pip_stays_with_its_tab() {
-        assert!(std::env::var_os("BBMTUBE_DATA_DIR").is_some(), "use a dedicated test profile");
+        assert!(std::env::var_os("FLICK_DATA_DIR").is_some(), "use a dedicated test profile");
         crate::store::init();
         crate::store::update_settings(|s| {
             s.independent_tab_playback = true;
@@ -1174,7 +1174,7 @@ mod watch_page_live {
 
     /// Opens the app off screen with a test profile, runs `body`, and returns its result.
     pub(super) fn run_app(size: Size<Pixels>, setup: impl FnOnce(&mut store::Settings), body: impl AsyncFnOnce(AnyWindowHandle, Entity<AppView>, &mut AsyncApp) -> anyhow::Result<()> + 'static) {
-        assert!(std::env::var_os("BBMTUBE_DATA_DIR").is_some(), "use a dedicated test profile");
+        assert!(std::env::var_os("FLICK_DATA_DIR").is_some(), "use a dedicated test profile");
         crate::store::init();
         crate::store::update_settings(|s| {
             s.volume = 0.;
@@ -1477,7 +1477,7 @@ mod watch_page_live {
     #[::core::prelude::v1::test]
     #[ignore = "starts a native window and opens a public YouTube live stream"]
     fn live_chat_fits_beside_the_player_and_scrolls() {
-        let id = std::env::var("BBMTUBE_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
+        let id = std::env::var("FLICK_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
         run_app(size(px(1400.), px(900.)), |s| s.theater_mode = false, async move |window, app, cx| {
             window.update(cx, |_, w, cx| app.update(cx, |app, cx| app.go(Route::Watch { id: id.clone(), playlist: None, start: None }, w, cx)))?;
             for _ in 0..200 {
@@ -2031,7 +2031,7 @@ impl AppView {
         let arg = std::env::args().nth(1).unwrap_or_default();
         let arg_route = route_from_link(&arg);
         // Let external links play immediately. A normal launch will still show the introduction.
-        let welcome = !cfg!(test) && arg.is_empty() && store::kv_get("oneplay_welcome_v3").is_none();
+        let welcome = !cfg!(test) && arg.is_empty() && store::kv_get("flick_welcome_v3").is_none();
         if arg_route.is_none() {
             // the name of a channel has to be looked up first
             window.defer(cx, move |window, cx| {
@@ -2420,7 +2420,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in 1-play then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
+                                .child(t("Videos you watch in Flick then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
                         )
                         .child(
                             div()
@@ -2707,7 +2707,7 @@ impl AppView {
         self.forward.clear();
         // a new page starts a new run of background tabs
         self.bg_opened = (0, 0);
-        window.set_window_title(&format!("{} - 1-play", self.route.title()));
+        window.set_window_title(&format!("{} - Flick", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -2836,7 +2836,7 @@ impl AppView {
             let new_route = self.route.clone();
             self.stop_on_leave(&old_route, &new_route, cx);
         }
-        window.set_window_title(&format!("{} - 1-play", self.route.title()));
+        window.set_window_title(&format!("{} - Flick", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -3164,7 +3164,7 @@ impl AppView {
                     self.page = build_page(&self.route.clone(), window, cx);
                 }
             }
-            window.set_window_title(&format!("{} - 1-play", self.route.title()));
+            window.set_window_title(&format!("{} - Flick", self.route.title()));
             cx.notify();
         }
     }
@@ -3192,7 +3192,7 @@ impl AppView {
                     self.page = build_page(&self.route.clone(), window, cx);
                 }
             }
-            window.set_window_title(&format!("{} - 1-play", self.route.title()));
+            window.set_window_title(&format!("{} - Flick", self.route.title()));
             cx.notify();
         }
     }
@@ -3309,7 +3309,7 @@ impl AppView {
     fn connect_transfer(&mut self, cx: &mut Context<Self>) {
         use crate::transfer::{Code, Guest, Phase};
         let Some(code) = Code::read(&self.dialog_input.read(cx).value()) else {
-            self.transfer.phase = Phase::Failed(t("That isn't a 1-play code. It has 26 letters and numbers, under the QR code on the other device.").into());
+            self.transfer.phase = Phase::Failed(t("That isn't a Flick code. It has 26 letters and numbers, under the QR code on the other device.").into());
             cx.notify();
             return;
         };
@@ -3461,7 +3461,7 @@ impl AppView {
                     Some(Event::Received(name, n)) => (true, tf!("Added {0} from {1}", channels_text(*n), name)),
                     Some(Event::Given(name, n)) => (true, tf!("{0} now has {1} from here", name, channels_text(*n))),
                 };
-                side.child(step(1, "Open 1-play on your phone, on the same Wi-Fi."))
+                side.child(step(1, "Open Flick on your phone, on the same Wi-Fi."))
                     .child(step(2, "Press the QR button at the top and point the camera here."))
                     .child(step(3, "Choose on the phone which way the channels go."))
                     .when(self.transfer.host.is_some(), |d| {
@@ -3515,7 +3515,7 @@ impl AppView {
                     .child(div().text_sm().text_color(p.text2).child(t("Or keep them in a file:")))
                     .child(crate::ui::pages::settings::export_button("transfer-save", "subscriptions.json", crate::ui::pages::settings::ExportKind::Subs, cx))
                     .child(crate::ui::pages::settings::import_button("transfer-import", cx)))
-                .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow 1-play on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
+                .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow Flick on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
         });
 
         div().id("transfer-body").min_h_0().flex().flex_col().gap_5().p_6().overflow_y_scroll()
@@ -5429,7 +5429,7 @@ impl AppView {
         let changes = crate::updater::changes(&rel.notes);
         let has_installer = crate::updater::Install::current().updates_itself() && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
-        let version = rel.name.trim_start_matches("BBM-Tube").trim_start_matches("1-play").trim_start_matches("1-Play").trim().trim_start_matches('v').to_string();
+        let version = rel.name.trim_start_matches("Flick").trim_start_matches("Flick").trim_start_matches("Flick").trim().trim_start_matches('v').to_string();
         // the badge in its light, the way from one version to the next
         let hero = div()
             .flex_none()
@@ -5457,7 +5457,7 @@ impl AppView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("1-play {version}")))
+                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("Flick {version}")))
                     .child(
                         div().flex().items_baseline().gap_2()
                             .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child("Aakash Sharma"))
@@ -5523,7 +5523,7 @@ impl AppView {
                                 .bg(p.sheen()),
                         ),
                     )
-                    .child(div().text_xs().text_color(p.text2).child(if installing { t("1-play restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
+                    .child(div().text_xs().text_color(p.text2).child(if installing { t("Flick restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
             );
             if !installing {
                 body = body.child(
@@ -5729,7 +5729,7 @@ impl AppView {
 
     fn dismiss_dialog(&mut self, cx: &mut Context<Self>) {
         if matches!(self.dialog.take(), Some(Dialog::Welcome)) {
-            store::kv_set_later("oneplay_welcome_v3", "seen".to_string());
+            store::kv_set_later("flick_welcome_v3", "seen".to_string());
         }
         cx.notify();
     }
@@ -5751,7 +5751,7 @@ impl AppView {
                     .child(div().text_center().text_xl().font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text).child(t("A new home for YouTube"))))
                 .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                    .child(t("BBM-Tube is now 1-play")))
+                    .child(t("Flick is now Flick")))
                 .child(div().text_sm().text_color(p.text2)
                     .child(t("If you’ve updated, your subscriptions, playlists and watch history are still here. You can keep watching without signing in.")))
                 .child(div().text_sm().text_color(p.text2)
@@ -6106,7 +6106,7 @@ impl Render for AppView {
         if std::mem::take(&mut self.rebuild_page) {
             crate::ui::slot::clear_slot(cx);
             self.page = build_page(&self.route, window, cx);
-            window.set_window_title(&format!("{} - 1-play", self.route.title()));
+            window.set_window_title(&format!("{} - Flick", self.route.title()));
         } else if std::mem::take(&mut self.reload_page) {
             // account changed: feeds that depend on it are rebuilt (the watch page keeps playing)
             if matches!(self.route, Route::Home | Route::Subscriptions | Route::Channels) {
@@ -6151,7 +6151,7 @@ impl Render for AppView {
             .image_cache(self.images.clone())
             .id("app-root")
             .track_focus(&self.focus)
-            .key_context("BbmTube")
+            .key_context("Flick")
             .size_full()
             .relative()
             .flex()

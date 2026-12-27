@@ -1,4 +1,4 @@
-# Building BBM-Tube
+# Building Flick
 
 ## Android and Android TV
 
@@ -8,8 +8,8 @@ One project builds two apps, which can be installed next to each other:
 
 | App | Test build | Release build | Package |
 | --- | --- | --- | --- |
-| Phones, foldables and tablets | `./gradlew :app:assemblePhoneDebug` | `./gradlew -PunsignedForOfflineSigning :app:assemblePhoneRelease` | `app.bbmtube.player` |
-| Android TV and Google TV | `./gradlew :app:assembleTvDebug` | `./gradlew -PunsignedForOfflineSigning :app:assembleTvRelease` | `app.bbmtube.tv` |
+| Phones, foldables and tablets | `./gradlew :app:assemblePhoneDebug` | `./gradlew -PunsignedForOfflineSigning :app:assemblePhoneRelease` | `app.flick.player` |
+| Android TV and Google TV | `./gradlew :app:assembleTvDebug` | `./gradlew -PunsignedForOfflineSigning :app:assembleTvRelease` | `app.flick.tv` |
 
 Release builds come out unsigned. Sign them offline with `apksigner` and check the certificate. Never commit a signing key or its password.
 

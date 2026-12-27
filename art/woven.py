@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws BBM-Tube's woven icons: a stitched badge with a rope edge and a raised white symbol, like the logo.
+"""Draws Flick's woven icons: a stitched badge with a rope edge and a raised white symbol, like the logo.
 
     pip install numpy scipy pillow cairosvg
     python3 art/woven.py <folder with Material's round SVG icons> <output folder>

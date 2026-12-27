@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">1-play</string>
+    <string name="app_name">Flick</string>
     <string name="shortcut_search">Search</string>
     <string name="shortcut_voice">Voice search</string>
     <string name="shortcut_downloads">Downloads</string>
     <string name="shortcut_history">History</string>
     <string name="shortcut_incognito">Incognito</string>
-    <string name="widget_search_hint">Search 1-play</string>
+    <string name="widget_search_hint">Search Flick</string>
     <string name="widget_search_description">Search, downloads and history. Make it taller for more buttons.</string>
     <string name="widget_playing">Now playing</string>
     <string name="widget_playing_description">The cover and controls of what is playing, in any size.</string>
     <string name="widget_idle">Nothing is playing</string>
-    <string name="widget_idle_hint">Tap to open 1-play</string>
+    <string name="widget_idle_hint">Tap to open Flick</string>
     <string name="widget_private">Private playback</string>
     <string name="widget_previous">Previous</string>
     <string name="widget_toggle">Play or pause</string>

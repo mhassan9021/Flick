@@ -415,7 +415,7 @@ private fun SaveTo() {
     val s = LocalSettings.current
     val context = LocalContext.current
     val pick = rememberFolderPicker()
-    val fallback = if (s.dlFolder.isEmpty() && !s.dlPublicFolder) "1-play's own folder" else "Download › BBM-Tube"
+    val fallback = if (s.dlFolder.isEmpty() && !s.dlPublicFolder) "Flick's own folder" else "Download › Flick"
     val storage by produceState<Triple<Boolean, String, Long?>?>(null, s.dlFolder, s.dlPublicFolder) {
         value = null
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

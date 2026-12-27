@@ -4,12 +4,12 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
-/// Turns a `bbm-tube:` link back into the YouTube URL it wraps.
-/// Accepts `bbm-tube://open?url=<encoded>`, `bbm-tube:https://…` and
-/// `bbm-tube://www.youtube.com/watch?v=…`; anything else is returned unchanged.
+/// Turns a `flick:` link back into the YouTube URL it wraps.
+/// Accepts `flick://open?url=<encoded>`, `flick:https://…` and
+/// `flick://www.youtube.com/watch?v=…`; anything else is returned unchanged.
 pub fn normalize(arg: &str) -> String {
     let a = arg.trim().trim_matches('"');
-    let Some(rest) = a.strip_prefix("bbm-tube:").or_else(|| a.strip_prefix("BBM-TUBE:")) else {
+    let Some(rest) = a.strip_prefix("flick:").or_else(|| a.strip_prefix("FLICK:")) else {
         return a.to_string();
     };
     let rest = rest.trim_start_matches('/');
@@ -68,21 +68,21 @@ pub fn forward_to_running(arg: &str) -> bool {
     }
     #[cfg(not(windows))]
     let _ = pid;
-    if stream.write_all(format!("BBMTUBE {token} {}\n", arg.replace('\n', " ")).as_bytes()).is_err() {
+    if stream.write_all(format!("FLICK {token} {}\n", arg.replace('\n', " ")).as_bytes()).is_err() {
         return false;
     }
     let mut reply = String::new();
     BufReader::new(stream).read_line(&mut reply).is_ok() && reply.trim() == "ok"
 }
 
-/// Makes `bbm-tube://` links open this app when nothing handles them yet (the
+/// Makes `flick://` links open this app when nothing handles them yet (the
 /// portable zip; the installer registers them itself). Runs in the background.
 pub fn register_scheme() {
     #[cfg(windows)]
     std::thread::spawn(|| {
         use std::process::Command;
         let Ok(exe) = std::env::current_exe() else { return };
-        let key = r"HKCU\Software\Classes\bbm-tube";
+        let key = r"HKCU\Software\Classes\flick";
         let reg = |args: &[&str]| {
             let mut c = Command::new("reg");
             c.args(args);
@@ -99,7 +99,7 @@ pub fn register_scheme() {
         }
         let exe = exe.to_string_lossy();
         let cmd = format!("\"{exe}\" \"%1\"");
-        let _ = reg(&["add", key, "/ve", "/d", "URL:BBM-Tube", "/f"])
+        let _ = reg(&["add", key, "/ve", "/d", "URL:Flick", "/f"])
             && reg(&["add", key, "/v", "URL Protocol", "/d", "", "/f"])
             && reg(&["add", &format!(r"{key}\DefaultIcon"), "/ve", "/d", &format!("{exe},0"), "/f"])
             && reg(&["add", &format!(r"{key}\shell\open\command"), "/ve", "/d", &cmd, "/f"]);
@@ -166,7 +166,7 @@ pub fn listen() -> Option<futures::channel::mpsc::UnboundedReceiver<String>> {
 }
 
 fn parse_request<'a>(line: &'a str, token: &str) -> Option<&'a str> {
-    let payload = line.trim_end_matches(['\r', '\n']).strip_prefix("BBMTUBE ")?;
+    let payload = line.trim_end_matches(['\r', '\n']).strip_prefix("FLICK ")?;
     check_token(payload, token)
 }
 
@@ -201,8 +201,8 @@ mod tests {
     #[test]
     fn launch_without_a_url_is_forwarded_to_the_running_instance() {
         let token = super::new_token();
-        assert_eq!(super::parse_request(&format!("BBMTUBE {token} \n"), &token), Some(""));
-        assert_eq!(super::parse_request(&format!("BBMTUBE {token}\n"), &token), None);
+        assert_eq!(super::parse_request(&format!("FLICK {token} \n"), &token), Some(""));
+        assert_eq!(super::parse_request(&format!("FLICK {token}\n"), &token), None);
     }
 
     #[test]
@@ -213,10 +213,10 @@ mod tests {
 
     #[test]
     fn scheme_links() {
-        assert_eq!(normalize("bbm-tube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc"), "https://www.youtube.com/watch?v=abc");
-        assert_eq!(normalize("bbm-tube:https://youtu.be/abc"), "https://youtu.be/abc");
-        assert_eq!(normalize("bbm-tube://https:/youtu.be/abc"), "https://youtu.be/abc");
-        assert_eq!(normalize("bbm-tube://www.youtube.com/watch?v=abc"), "https://www.youtube.com/watch?v=abc");
+        assert_eq!(normalize("flick://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc"), "https://www.youtube.com/watch?v=abc");
+        assert_eq!(normalize("flick:https://youtu.be/abc"), "https://youtu.be/abc");
+        assert_eq!(normalize("flick://https:/youtu.be/abc"), "https://youtu.be/abc");
+        assert_eq!(normalize("flick://www.youtube.com/watch?v=abc"), "https://www.youtube.com/watch?v=abc");
         assert_eq!(normalize("https://youtu.be/abc"), "https://youtu.be/abc");
     }
 }

@@ -272,7 +272,7 @@ impl Ears {
 /// PipeWire's shared one, ALSA's, PipeWire's own.
 #[cfg(not(windows))]
 const RECORDERS: &[(&str, &[&str])] = &[
-    ("parec", &["--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=50", "--client-name=BBM-Tube"]),
+    ("parec", &["--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=50", "--client-name=Flick"]),
     ("arecord", &["-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"]),
     ("pw-record", &["--rate=16000", "--channels=1", "--format=s16", "--raw", "-"]),
 ];
@@ -783,7 +783,7 @@ mod tests {
     #[test]
     #[ignore = "downloads 250 MB"]
     fn the_recogniser_understands_a_recording() {
-        assert!(std::env::var_os("BBMTUBE_DATA_DIR").is_some(), "use a dedicated test profile");
+        assert!(std::env::var_os("FLICK_DATA_DIR").is_some(), "use a dedicated test profile");
         let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
         std::fs::create_dir_all(crate::store::data_dir()).unwrap();
         if !ready() {

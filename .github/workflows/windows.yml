@@ -5,7 +5,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, oneplay-300, release-215, v2.0.11, v2.0.12]
+    branches: [main]
     paths: ["desktop/**", ".github/workflows/windows.yml"]
   pull_request:
     paths: ["desktop/**", ".github/workflows/windows.yml"]
@@ -67,18 +67,18 @@ jobs:
         working-directory: desktop
       - name: Put the app together
         run: |
-          mkdir -p "app/BBM-Tube"
-          cp desktop/target/${{ matrix.target }}/release/bbm-tube.exe engine/libmpv-2.dll app/BBM-Tube/
-          cp -r engine/vulkan app/BBM-Tube/
-          cp desktop/LICENSE app/BBM-Tube/LICENSE.txt
-          cp desktop/packaging/windows/licences.txt app/BBM-Tube/
+          mkdir -p "app/Flick"
+          cp desktop/target/${{ matrix.target }}/release/flick.exe engine/libmpv-2.dll app/Flick/
+          cp -r engine/vulkan app/Flick/
+          cp desktop/LICENSE app/Flick/LICENSE.txt
+          cp desktop/packaging/windows/licences.txt app/Flick/
           # tells the updater that this copy was unpacked, not installed
-          touch app/BBM-Tube/bbm-tube.portable
+          touch app/Flick/flick.portable
           ls -lR app
       - name: Start it
         shell: powershell
         run: |
-          ./desktop/packaging/windows/try.ps1 app/BBM-Tube "$env:RUNNER_TEMP/shot.jpg"
+          ./desktop/packaging/windows/try.ps1 app/Flick "$env:RUNNER_TEMP/shot.jpg"
       - name: Picture in the log
         run: python -c "import base64,os;print('PICTURE '+base64.b64encode(open(os.environ['RUNNER_TEMP']+'/shot.jpg','rb').read()).decode())" | fold -w 4000
       - run: cargo test --release --locked --target ${{ matrix.target }}
@@ -87,7 +87,7 @@ jobs:
         run: cargo test --release --locked --target ${{ matrix.target }} the_recogniser_understands -- --ignored --nocapture
         working-directory: desktop
         env:
-          BBMTUBE_DATA_DIR: ${{ runner.temp }}/voice-test
+          FLICK_DATA_DIR: ${{ runner.temp }}/voice-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-${{ matrix.cpu }}
@@ -111,17 +111,17 @@ jobs:
         run: |
           version=$(grep -m1 '^version' desktop/Cargo.toml | cut -d'"' -f2)
           mkdir -p dist
-          (cd parts/windows-x64 && 7z a -tzip -mx=9 "../../dist/BBM-Tube-$version-Windows-x64-portable.zip" BBM-Tube >/dev/null)
-          (cd parts/windows-arm64 && 7z a -tzip -mx=9 "../../dist/BBM-Tube-$version-Windows-ARM64-portable.zip" BBM-Tube >/dev/null)
-          rm parts/*/BBM-Tube/bbm-tube.portable
+          (cd parts/windows-x64 && 7z a -tzip -mx=9 "../../dist/Flick-$version-Windows-x64-portable.zip" Flick >/dev/null)
+          (cd parts/windows-arm64 && 7z a -tzip -mx=9 "../../dist/Flick-$version-Windows-ARM64-portable.zip" Flick >/dev/null)
+          rm parts/*/Flick/flick.portable
           iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           [ -f "$iscc" ] || choco install -y --no-progress innosetup
-          MSYS_NO_PATHCONV=1 "$iscc" /Qp "/DVersion=$version" "/DX64=$(cygpath -w "$PWD/parts/windows-x64/BBM-Tube")" "/DArm64=$(cygpath -w "$PWD/parts/windows-arm64/BBM-Tube")" "/O$(cygpath -w "$PWD/dist")" "$(cygpath -w "$PWD/desktop/packaging/windows/bbm-tube.iss")"
+          MSYS_NO_PATHCONV=1 "$iscc" /Qp "/DVersion=$version" "/DX64=$(cygpath -w "$PWD/parts/windows-x64/Flick")" "/DArm64=$(cygpath -w "$PWD/parts/windows-arm64/Flick")" "/O$(cygpath -w "$PWD/dist")" "$(cygpath -w "$PWD/desktop/packaging/windows/flick.iss")"
           ls -l dist
           (cd dist && sha256sum *)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: BBM-Tube-windows
+          name: Flick-windows
           path: dist/
           if-no-files-found: error
 
@@ -136,20 +136,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: BBM-Tube-windows
+          name: Flick-windows
           path: dist
       - name: Install, start, install again as an update does, uninstall
         shell: powershell
         run: |
           $setup = (Get-Item dist/*Setup*.exe).FullName
-          $dir = "$env:LOCALAPPDATA\Programs\BBM-Tube"
+          $dir = "$env:LOCALAPPDATA\Programs\Flick"
           foreach ($round in 1..2) {
             $p = Start-Process $setup '/SP-','/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOREOPEN=1' -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "setup ended with $($p.ExitCode)" }
           }
           ./desktop/packaging/windows/try.ps1 $dir
-          if (-not (Test-Path 'HKCU:\Software\Classes\bbm-tube\shell\open\command')) { throw 'links are not registered' }
+          if (-not (Test-Path 'HKCU:\Software\Classes\flick\shell\open\command')) { throw 'links are not registered' }
           $p = Start-Process "$dir\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
           Start-Sleep 3
-          if (Test-Path "$dir\bbm-tube.exe") { throw 'the app is still there after uninstalling' }
+          if (Test-Path "$dir\flick.exe") { throw 'the app is still there after uninstalling' }
           'installed, updated and removed'

@@ -1,8 +1,8 @@
-name: BBM-Tube release checks
+name: Flick release checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13]
+    branches: [main]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read
@@ -40,8 +40,8 @@ jobs:
             grep 'native-code:' "info-$device.txt"
             ! grep -q 'application-debuggable' "info-$device.txt" || exit 1
           done
-          grep -F "package: name='app.bbmtube.player'" info-phone.txt
-          grep -F "package: name='app.bbmtube.tv'" info-tv.txt
+          grep -F "package: name='app.flick.player'" info-phone.txt
+          grep -F "package: name='app.flick.tv'" info-tv.txt
           grep -F 'android.intent.category.LEANBACK_LAUNCHER' manifest-tv.txt
           grep -F 'android.software.leanback' manifest-tv.txt
           grep -F 'android.hardware.touchscreen' manifest-tv.txt

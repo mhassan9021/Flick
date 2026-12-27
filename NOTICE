@@ -1,0 +1,19 @@
+Flick
+
+This is a modified version of 1-play (https://github.com/xskysharma/1-play),
+copyright Aakash Sharma and the 1-play contributors.
+
+Modified on 27 December 2026 by Mohamed Ahmed Hassan:
+  - renamed the application from 1-play / BBM-Tube to Flick
+  - new application icon and artwork
+  - new package names and identifiers (app.flick.player, app.flick.tv, flick://)
+  - in-app updates now come from this repository
+
+The program itself is unchanged apart from those renames.
+
+Flick is licensed under the GNU General Public License, version 3 or later.
+The full text is in LICENSE, and the original notices are kept in the source
+files. The complete corresponding source for this version is this repository.
+
+Flick is an independent project. It is not made, endorsed or supported by
+YouTube or Google.

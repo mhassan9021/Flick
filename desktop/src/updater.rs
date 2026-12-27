@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-const REPO: &str = "xskysharma/1-play";
-pub const RELEASES_PAGE: &str = "https://github.com/xskysharma/1-play/releases";
+const REPO: &str = "mhassan9021/Flick";
+pub const RELEASES_PAGE: &str = "https://github.com/mhassan9021/Flick/releases";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Release {
@@ -112,7 +112,7 @@ impl Install {
                 Install::Windows
             } else if appimage().is_some() {
                 Install::AppImage
-            } else if std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr/")) && std::path::Path::new("/var/lib/dpkg/info/bbm-tube.list").is_file() {
+            } else if std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr/")) && std::path::Path::new("/var/lib/dpkg/info/flick.list").is_file() {
                 Install::Deb
             } else {
                 Install::Other
@@ -126,7 +126,7 @@ impl Install {
 
     fn wants(self, name: &str) -> bool {
         let n = name.to_ascii_lowercase();
-        (n.starts_with("1-play-") || n.starts_with("1-play_") || n.starts_with("bbm-tube")) && match self {
+        (n.starts_with("flick-") || n.starts_with("flick_") || n.starts_with("flick")) && match self {
             Install::Windows => n.ends_with(".exe") && n.contains("setup"),
             Install::Deb => n.ends_with("amd64.deb"),
             Install::AppImage => n.ends_with("x86_64.appimage"),
@@ -291,7 +291,7 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
             Ok((None, _)) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
-                    toast(cx, tf!("1-play {0} is the latest version", current_version()));
+                    toast(cx, tf!("Flick {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {
@@ -467,7 +467,7 @@ const FINISH_PAUSES: [u64; 7] = [5, 15, 30, 60, 120, 300, 600];
 pub fn finish_in_background() {
     let dir = update_dir();
     if let Err(e) = finish(&dir, current_version(), Install::current(), &FINISH_PAUSES, Duration::from_secs(60)) {
-        eprintln!("bbm-tube: the update could not be finished: {e:#}");
+        eprintln!("flick: the update could not be finished: {e:#}");
     }
 }
 
@@ -552,7 +552,7 @@ fn finish_without_window(cx: &App) {
     }
     if let Err(e) = c.spawn() {
         // it goes on at the next start
-        eprintln!("bbm-tube: the update waits for the next start: {e}");
+        eprintln!("flick: the update waits for the next start: {e}");
     }
 }
 
@@ -662,7 +662,7 @@ fn fetch_failed(e: &anyhow::Error) -> &'static str {
     if io(&[StorageFull]) {
         t("There isn't enough free space for the update. Free some, then try again")
     } else if io(&[PermissionDenied, ReadOnlyFilesystem]) {
-        t("1-play can't write to its own folder. Check its permissions, then try again")
+        t("Flick can't write to its own folder. Check its permissions, then try again")
     } else if said.contains("gave no checksum") {
         t("GitHub gave no checksum for the update, so it wasn't taken. Get it from the releases page")
     } else if said.contains("checksum") {
@@ -731,7 +731,7 @@ fn start_download(asked: bool, cx: &mut App) {
             Ok(None) => set_status(Status::Available(rel), cx),
             Err(e) => {
                 set_status(Status::Available(rel), cx);
-                eprintln!("bbm-tube: the update did not come: {e:#}");
+                eprintln!("flick: the update did not come: {e:#}");
                 if asked {
                     let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
                     crate::ui::toast_with_actions_for(cx, fetch_failed(&e), vec![(t("Try again").into(), again)], Duration::from_secs(10));
@@ -771,7 +771,7 @@ pub fn install(cx: &mut App) {
         cx.update(|cx| match checked {
             Ok(path) => run_installer(&path, rel, cx),
             Err(e) => {
-                eprintln!("bbm-tube: the update is not the file that was checked: {e:#}");
+                eprintln!("flick: the update is not the file that was checked: {e:#}");
                 set_status(Status::Available(rel), cx);
                 let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
                 crate::ui::toast_with_actions_for(cx, t("The downloaded update was changed or removed, so it wasn't installed"), vec![(t("Download again").into(), again)], Duration::from_secs(10));
@@ -795,8 +795,8 @@ fn installer_command(path: &std::path::Path, executable: Option<&std::path::Path
 fn portable_dir(executable: &std::path::Path) -> Option<&std::path::Path> {
     let dir = executable.parent()?;
     let name = executable.file_name()?.to_str()?;
-    let portable = dir.join("bbm-tube.portable").is_file() || dir.join("README.md").is_file();
-    (name.eq_ignore_ascii_case("bbm-tube.exe") && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
+    let portable = dir.join("flick.portable").is_file() || dir.join("README.md").is_file();
+    (name.eq_ignore_ascii_case("flick.exe") && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
 }
 
 fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
@@ -844,7 +844,7 @@ mod linux {
                     .output()
                     .context("pkexec, which asks for your password, isn't installed")?;
                 match out.status.code() {
-                    Some(0) => Ok(PathBuf::from("/usr/bin/bbm-tube")),
+                    Some(0) => Ok(PathBuf::from("/usr/bin/flick")),
                     Some(126 | 127) => bail!("permission wasn't given"),
                     _ => {
                         let err = String::from_utf8_lossy(&out.stderr);
@@ -1007,7 +1007,7 @@ mod tests {
         let dir = crate::store::data_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
         let sha = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
-        let a = Asset { name: "bbm-tube-setup.exe".into(), url: String::new(), size: body.len() as u64, sha256: Some(sha) };
+        let a = Asset { name: "flick-setup.exe".into(), url: String::new(), size: body.len() as u64, sha256: Some(sha) };
         (dir, body, a)
     }
 
@@ -1053,9 +1053,9 @@ mod tests {
     /// A begun update as the app leaves it behind when it is closed.
     fn begun(name: &str) -> (PathBuf, Vec<u8>, Release) {
         let (dir, body, mut a) = file(name);
-        a.name = "1-play_9.0.0_amd64.deb".into();
+        a.name = "Flick_9.0.0_amd64.deb".into();
         a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/{}", a.name);
-        let rel = Release { tag: "v9.0.0".into(), name: "BBM-Tube 9.0.0".into(), notes: "- One".into(), page: String::new(), prerelease: false, asset: Some(a) };
+        let rel = Release { tag: "v9.0.0".into(), name: "Flick 9.0.0".into(), notes: "- One".into(), page: String::new(), prerelease: false, asset: Some(a) };
         save_job(&dir, &rel).unwrap();
         (dir, body, rel)
     }
@@ -1094,7 +1094,7 @@ mod tests {
         assert!(refused(|a| a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/%2e%2e/{}", a.name)));
         assert!(refused(|a| a.url = format!("https://github.com/{REPO}@example.com/releases/download/v9.0.0/{}", a.name)));
         assert!(refused(|a| a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/other.deb")));
-        assert!(refused(|a| a.name = "../bbm-tube_9.0.0_amd64.deb".into()));
+        assert!(refused(|a| a.name = "../flick_9.0.0_amd64.deb".into()));
         assert!(refused(|a| a.name = "evil.deb".into()));
         assert!(refused(|a| a.sha256 = None));
         assert!(refused(|a| a.sha256 = Some("abc".into())));
@@ -1143,10 +1143,10 @@ mod tests {
 
     #[test]
     fn the_copy_without_a_window_gets_nothing_but_its_argument() {
-        let c = finisher(None, "/usr/bin/bbm-tube".into());
-        assert_eq!((c.get_program().to_str(), c.get_args().collect::<Vec<_>>()), (Some("/usr/bin/bbm-tube"), vec![std::ffi::OsStr::new(FINISH_ARG)]));
-        let c = finisher(Some("/home/a/BBM-Tube.AppImage".into()), "/tmp/.mount_x/usr/bin/bbm-tube".into());
-        assert_eq!(c.get_program(), "/home/a/BBM-Tube.AppImage");
+        let c = finisher(None, "/usr/bin/flick".into());
+        assert_eq!((c.get_program().to_str(), c.get_args().collect::<Vec<_>>()), (Some("/usr/bin/flick"), vec![std::ffi::OsStr::new(FINISH_ARG)]));
+        let c = finisher(Some("/home/a/Flick.AppImage".into()), "/tmp/.mount_x/usr/bin/flick".into());
+        assert_eq!(c.get_program(), "/home/a/Flick.AppImage");
         assert!(c.get_envs().any(|(k, v)| k == "APPDIR" && v.is_none()));
     }
 
@@ -1204,9 +1204,9 @@ mod tests {
 
     #[test]
     fn portable_update_targets_the_running_copy() {
-        let dir = crate::store::data_dir().join("Папка BBM-Tube");
+        let dir = crate::store::data_dir().join("Папка Flick");
         std::fs::create_dir_all(&dir).unwrap();
-        let executable = dir.join("bbm-tube.exe");
+        let executable = dir.join("flick.exe");
         let setup = std::path::Path::new("update-setup.exe");
         std::fs::write(dir.join("libmpv-2.dll"), []).unwrap();
         assert!(!installer_command(setup, Some(&executable)).get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
@@ -1236,22 +1236,22 @@ mod tests {
 
     #[test]
     fn assets_come_from_this_repo_with_a_checksum() {
-        let deb = "bbm-tube_1.0.0_amd64.deb";
+        let deb = "flick_1.0.0_amd64.deb";
         let ok = pick_asset(&[asset(deb, super::REPO)], Install::Deb).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
         // another repository, or a name that is a path
         assert!(pick_asset(&[asset(deb, "someone/else")], Install::Deb).is_none());
         assert!(pick_asset(&[asset(deb, &format!("{}-fork", super::REPO))], Install::Deb).is_none());
-        assert!(pick_asset(&[asset(&format!("bbm-tube/../{deb}"), super::REPO)], Install::Deb).is_none());
+        assert!(pick_asset(&[asset(&format!("flick/../{deb}"), super::REPO)], Install::Deb).is_none());
     }
 
     #[test]
     fn each_install_takes_its_own_kind_of_file() {
-        let all = ["BBM-Tube-1.0.2-arm64-v8a.apk", "bbm-tube_1.0.2_amd64.deb", "BBM-Tube-1.0.2-x86_64.AppImage", "BBM-Tube-1.0.2-setup.exe"].map(|n| asset(n, super::REPO));
+        let all = ["Flick-1.0.2-arm64-v8a.apk", "flick_1.0.2_amd64.deb", "Flick-1.0.2-x86_64.AppImage", "Flick-1.0.2-setup.exe"].map(|n| asset(n, super::REPO));
         let name = |kind| pick_asset(&all, kind).unwrap().name;
-        assert_eq!(name(Install::Deb), "bbm-tube_1.0.2_amd64.deb");
-        assert_eq!(name(Install::AppImage), "BBM-Tube-1.0.2-x86_64.AppImage");
-        assert_eq!(name(Install::Windows), "BBM-Tube-1.0.2-setup.exe");
+        assert_eq!(name(Install::Deb), "flick_1.0.2_amd64.deb");
+        assert_eq!(name(Install::AppImage), "Flick-1.0.2-x86_64.AppImage");
+        assert_eq!(name(Install::Windows), "Flick-1.0.2-setup.exe");
     }
 
     #[test]
@@ -1260,10 +1260,10 @@ mod tests {
             serde_json::json!({ "tag_name": tag, "draft": false, "prerelease": pre, "assets": files.iter().map(|f| asset(f, super::REPO)).collect::<Vec<_>>() })
         };
         let list = [
-            release("v1.0.4", &["bbm-tube_1.0.4_amd64.deb"], true),
-            release("v1.0.3", &["BBM-Tube-1.0.3-arm64-v8a.apk"], false),
-            release("v1.0.2", &["bbm-tube_1.0.2_amd64.deb"], false),
-            release("v1.0.1", &["bbm-tube_1.0.1_amd64.deb"], false),
+            release("v1.0.4", &["flick_1.0.4_amd64.deb"], true),
+            release("v1.0.3", &["Flick-1.0.3-arm64-v8a.apk"], false),
+            release("v1.0.2", &["flick_1.0.2_amd64.deb"], false),
+            release("v1.0.1", &["flick_1.0.1_amd64.deb"], false),
         ];
         assert_eq!(newest_release(&list, "1.0.1", Install::Deb).unwrap().tag, "v1.0.2");
         assert!(newest_release(&list, "1.0.2", Install::Deb).is_none());
@@ -1276,7 +1276,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = crate::store::data_dir().join("swap test");
         std::fs::create_dir_all(&dir).unwrap();
-        let (new, current) = (dir.join("new"), dir.join("BBM-Tube.AppImage"));
+        let (new, current) = (dir.join("new"), dir.join("Flick.AppImage"));
         std::fs::write(&new, "new").unwrap();
         std::fs::write(&current, "old").unwrap();
         assert!(super::linux::replace(&new, &current, |_| Err(anyhow!("not the release's file"))).is_err());

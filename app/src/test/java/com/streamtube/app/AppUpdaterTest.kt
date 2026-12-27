@@ -16,10 +16,10 @@ class AppUpdaterTest {
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
     @Test fun onePlayUpgradesExistingInstallations() {
-        val phone = "BBM-Tube-3.0.0.apk"
-        val tv = "BBM-Tube-Android-TV-3.0.0.apk"
+        val phone = "Flick-3.0.0.apk"
+        val tv = "Flick-Android-TV-3.0.0.apk"
         val next = release("v3.0.0", asset(tv), asset(phone))
-        val fallback = release("v2.0.15", asset("BBM-Tube-2.0.15.apk"), asset("BBM-Tube-Android-TV-2.0.15.apk"))
+        val fallback = release("v2.0.15", asset("Flick-2.0.15.apk"), asset("Flick-Android-TV-2.0.15.apk"))
         for (isTv in listOf(false, true)) {
             fun update(current: String) = AppUpdater.pick("[$fallback,$next]", "me/tube", current, listOf("arm64-v8a"), isTv)
             assertEquals(if (isTv) tv else phone, update("2.0.15")?.apkName)
@@ -28,10 +28,10 @@ class AppUpdaterTest {
     }
 
     @Test fun unifiedReleaseUpgradesPhoneAndBothTvVersionsDirectly() {
-        val phone = "BBM-Tube-2.0.15.apk"
-        val tv = "BBM-Tube-Android-TV-2.0.15.apk"
+        val phone = "Flick-2.0.15.apk"
+        val tv = "Flick-Android-TV-2.0.15.apk"
         val next = release("v2.0.15", asset(tv), asset(phone))
-        val previous = release("v2.0.13", asset("BBM-Tube-Android-TV-2.0.13.apk"))
+        val previous = release("v2.0.13", asset("Flick-Android-TV-2.0.13.apk"))
         assertEquals(phone, pick(previous, next, current = "2.0.12")?.apkName)
         for (current in listOf("2.0.12", "2.0.13")) {
             for (feed in listOf("[$previous,$next]", "[$next]")) {
@@ -42,21 +42,21 @@ class AppUpdaterTest {
     }
 
     @Test fun stableUpgradeTo211() {
-        val phone = "BBM-Tube-2.0.11.apk"
-        val tv = "BBM-Tube-Android-TV-2.0.11.apk"
+        val phone = "Flick-2.0.11.apk"
+        val tv = "Flick-Android-TV-2.0.11.apk"
         val both = release("v2.0.11", asset(phone), asset(tv))
-        val previous = release("v2.0.7+208", asset("BBM-Tube-2.0.7.apk"))
+        val previous = release("v2.0.7+208", asset("Flick-2.0.7.apk"))
         assertEquals(phone, pick(previous, both, current = "2.0.7")?.apkName)
         assertEquals(tv, AppUpdater.pick("[$previous,$both]", "me/tube", "2.0.7", listOf("arm64-v8a"), true)?.apkName)
         assertEquals(phone, pick(previous, both, current = "2.0.10")?.apkName)
         assertNull(pick(previous, both, current = "2.0.11"))
         assertEquals(0, AppUpdater.compareVersions("2.0.7+208", "2.0.7"))
-        val broken = asset("BBM-Tube-2.0.11-arm64-v8a.apk", digest = null)
+        val broken = asset("Flick-2.0.11-arm64-v8a.apk", digest = null)
         assertEquals(phone, pick(release("v2.0.11", broken, asset(phone)))?.apkName)
     }
 
     @Test fun tenComesAfterNineAndUpdatesDoNotDowngrade() {
-        val next = release("v2.10.0", asset("BBM-Tube-2.10.0.apk"))
+        val next = release("v2.10.0", asset("Flick-2.10.0.apk"))
         assertEquals("2.10.0", pick(next, current = "2.9.9")?.version)
         assertNull(pick(next, current = "2.10.0"))
         assertNull(pick(next, current = "2.11.0"))
@@ -64,21 +64,21 @@ class AppUpdaterTest {
 
     @Test fun picksTheNewestReleaseForThisPhone() {
         val r = pick(
-            release("v1.1.0", asset("BBM-Tube-1.1.0.apk")),
-            release("v1.10.0", asset("BBM-Tube-1.10.0-x86_64.apk"), asset("BBM-Tube-1.10.0-arm64-v8a.apk"), asset("BBM-Tube-Setup-1.10.0.exe")),
-            release("v1.9.0", asset("BBM-Tube-1.9.0.apk")),
+            release("v1.1.0", asset("Flick-1.1.0.apk")),
+            release("v1.10.0", asset("Flick-1.10.0-x86_64.apk"), asset("Flick-1.10.0-arm64-v8a.apk"), asset("Flick-Setup-1.10.0.exe")),
+            release("v1.9.0", asset("Flick-1.9.0.apk")),
         )!!
         assertEquals("1.10.0", r.version)
-        assertEquals("BBM-Tube-1.10.0-arm64-v8a.apk", r.apkName)
+        assertEquals("Flick-1.10.0-arm64-v8a.apk", r.apkName)
         assertEquals(listOf("Faster"), AppUpdater.changes(r.notes).map { it.title })
     }
 
     @Test fun phonesAndTelevisionsEachGetTheirOwnFile() {
-        val both = release("v2.0.0", asset("BBM-Tube-2.0.0.apk"), asset("BBM-Tube-Android-TV-2.0.0.apk"))
+        val both = release("v2.0.0", asset("Flick-2.0.0.apk"), asset("Flick-Android-TV-2.0.0.apk"))
         val abis = listOf("arm64-v8a", "armeabi-v7a")
-        assertEquals("BBM-Tube-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis)!!.apkName)
-        assertEquals("BBM-Tube-Android-TV-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis, television = true)!!.apkName)
-        assertNull("no TV file", AppUpdater.pick("[${release("v2.0.0", asset("BBM-Tube-2.0.0.apk"))}]", "me/tube", "1.0.0", abis, television = true))
+        assertEquals("Flick-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis)!!.apkName)
+        assertEquals("Flick-Android-TV-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis, television = true)!!.apkName)
+        assertNull("no TV file", AppUpdater.pick("[${release("v2.0.0", asset("Flick-2.0.0.apk"))}]", "me/tube", "1.0.0", abis, television = true))
     }
 
     @Test fun leavesOutWhatMustNotBeInstalled() {

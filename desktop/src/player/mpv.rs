@@ -165,7 +165,7 @@ const LIBRARY_NAMES: &[&str] = &["libmpv.so.2", "libmpv.so.1", "libmpv.so"];
 
 #[cfg(windows)]
 pub(super) const MISSING_WINDOWS_MPV: &str =
-    "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening bbm-tube.exe, or use the Windows installer.";
+    "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening flick.exe, or use the Windows installer.";
 
 /// Linux lookup order for libmpv.
 ///
@@ -319,7 +319,7 @@ mod linux_loader_tests {
     use std::path::{Path, PathBuf};
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("bbm-tube-mpv-{name}"));
+        let d = std::env::temp_dir().join(format!("flick-mpv-{name}"));
         let _ = std::fs::remove_dir_all(&d);
         // "bin" must exist: is_file() follows bin/../lib, and .. needs the real parent
         std::fs::create_dir_all(d.join("bin")).unwrap();

@@ -1,6 +1,6 @@
 //! Import/export of subscriptions, history and playlists.
 //! Supports YouTube Takeout (CSV + watch-history.json), NewPipe JSON, FreeTube .db (NDJSON), OPML,
-//! and BBM-Tube's own full backup JSON.
+//! and Flick's own full backup JSON.
 use crate::api::types::VideoItem;
 use crate::store;
 use anyhow::{Result, anyhow};
@@ -230,7 +230,7 @@ fn import_json_value(v: &Value, rep: &mut ImportReport) -> Result<()> {
         import_phone_backup(v, rep);
         return Ok(());
     }
-    // BBM-Tube backup (also from when the app was called Ferrotube)
+    // Flick backup (also from when the app was called Ferrotube)
     if v.get("streamtube").is_some() || v.get("ferrotube").is_some() {
         for s in v["subscriptions"].as_array().into_iter().flatten() {
             if let (Some(id), Some(name)) = (s["channel_id"].as_str(), s["name"].as_str()) {
@@ -425,11 +425,11 @@ pub fn export_backup(path: &Path) -> Result<()> {
 }
 
 pub const KEEP_BACKUPS: usize = 5;
-const AUTO_PREFIX: &str = "bbm-tube-auto-";
+const AUTO_PREFIX: &str = "flick-auto-";
 
 /// Beside the user's own documents, so backups outlive the app and its data folder.
 pub fn backup_dir() -> std::path::PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).map(|d| d.join("BBM-Tube").join("Backups")).unwrap_or_else(|| store::data_dir().join("Backups"))
+    dirs::document_dir().or_else(dirs::home_dir).map(|d| d.join("Flick").join("Backups")).unwrap_or_else(|| store::data_dir().join("Backups"))
 }
 
 /// Makes a full backup in the background when the last one is old enough.
@@ -443,7 +443,7 @@ pub fn auto_backup_if_due() {
     }
     std::thread::spawn(move || match auto_backup(&backup_dir(), now) {
         Ok(()) => store::kv_set("last_auto_backup", &now.timestamp().to_string()),
-        Err(e) => eprintln!("bbm-tube: automatic backup failed: {e:#}"),
+        Err(e) => eprintln!("flick: automatic backup failed: {e:#}"),
     });
 }
 
@@ -466,7 +466,7 @@ fn auto_backup(dir: &Path, now: chrono::DateTime<chrono::Local>) -> Result<()> {
     Ok(())
 }
 
-/// A backup made by BBM-Tube on Android. Phone settings don't fit a computer, so of
+/// A backup made by Flick on Android. Phone settings don't fit a computer, so of
 /// those only the blocked words come across.
 fn import_phone_backup(v: &Value, rep: &mut ImportReport) {
     let video = |v: &Value| -> Option<VideoItem> {

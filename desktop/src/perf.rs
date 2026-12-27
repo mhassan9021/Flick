@@ -24,7 +24,7 @@ pub fn add(c: &AtomicU64, v: u64) {
 }
 
 pub fn init() {
-    if std::env::var("BBMTUBE_PERF").is_ok() {
+    if std::env::var("FLICK_PERF").is_ok() {
         ON.store(true, Ordering::Relaxed);
         START.get_or_init(Instant::now);
         std::thread::spawn(|| loop {
@@ -46,16 +46,16 @@ pub fn init() {
     }
 }
 
-/// Startup timeline (with BBMTUBE_PERF set): milliseconds since launch at each step.
+/// Startup timeline (with FLICK_PERF set): milliseconds since launch at each step.
 pub fn mark(what: &str) {
     static T0: OnceLock<Instant> = OnceLock::new();
     let t0 = *T0.get_or_init(Instant::now);
-    if std::env::var_os("BBMTUBE_PERF").is_some() {
+    if std::env::var_os("FLICK_PERF").is_some() {
         eprintln!("[startup] {:>6.1} ms  {what}", t0.elapsed().as_secs_f64() * 1000.0);
     }
 }
 
-/// Under `BBMTUBE_PERF`: says when the window's thread did not come by for more than 100 ms.
+/// Under `FLICK_PERF`: says when the window's thread did not come by for more than 100 ms.
 pub fn watch_stalls(cx: &mut gpui_kit::App) {
     if !on() {
         return;
@@ -126,7 +126,7 @@ pub fn watch_freezes(cx: &mut gpui_kit::App) {
             told = beat;
             let s = crate::store::settings_snapshot();
             let text = format!(
-                "BBM-Tube {} stopped answering\n{} {}\n{}\nLast: {}\nGlass: {} ({}), decoder: {}\n",
+                "Flick {} stopped answering\n{} {}\n{}\nLast: {}\nGlass: {} ({}), decoder: {}\n",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS,
                 std::env::consts::ARCH,

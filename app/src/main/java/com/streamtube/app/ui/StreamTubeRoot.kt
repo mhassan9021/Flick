@@ -183,7 +183,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
     StreamTubeTheme(settings) {
         val context = LocalContext.current
         val nav = rememberNavController()
-        val welcomeStore = remember(context) { context.getSharedPreferences("oneplay_welcome", 0) }
+        val welcomeStore = remember(context) { context.getSharedPreferences("flick_welcome", 0) }
         var welcome by rememberSaveable {
             mutableStateOf(hooks is com.streamtube.app.MainActivity && !welcomeStore.getBoolean("seen_3", false))
         }
@@ -388,7 +388,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(Unit) {
             var getting = false
             container.updater.state.collect { s ->
-                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting && !television) actions.toast("1-play ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
+                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting && !television) actions.toast("Flick ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
                 if (s is com.streamtube.app.data.update.UpdateState.Error && getting) actions.toast("The update stopped", "View") { actions.openNotices() }
                 getting = s is com.streamtube.app.data.update.UpdateState.Downloading
             }
@@ -609,7 +609,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
             androidx.activity.compose.BackHandler(television && !leaving) {
                 if (toDock()) return@BackHandler
-                if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close 1-play") }
+                if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close Flick") }
             }
 
             val wall = if (television) com.streamtube.app.ui.screens.tv.rememberTvWallpaper() else null

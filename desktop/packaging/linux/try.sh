@@ -10,8 +10,8 @@ case "$1" in
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -q
         apt-get install -yq "$(realpath dist/*.deb)" xvfb imagemagick x11-apps xdotool dbus >/dev/null
-        app=/usr/bin/bbm-tube
-        folder=/usr/lib/bbm-tube
+        app=/usr/bin/flick
+        folder=/usr/lib/flick
         ;;
     appimage)
         if command -v dnf >/dev/null; then
@@ -28,11 +28,11 @@ case "$1" in
         app=$folder/AppRun
         ;;
 esac
-for f in "$(find "$folder" -name bbm-tube -type f -path '*bin*')" "$(find "$folder" -name 'libmpv.so.2' | head -n 1)"; do
+for f in "$(find "$folder" -name flick -type f -path '*bin*')" "$(find "$folder" -name 'libmpv.so.2' | head -n 1)"; do
     echo "-- $f"
     if ldd "$f" | grep 'not found'; then exit 1; fi
 done
-export DISPLAY=:77 HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run BBMTUBE_PERF=1
+export DISPLAY=:77 HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run FLICK_PERF=1
 mkdir -p "$HOME"; mkdir -pm700 "$XDG_RUNTIME_DIR"
 Xvfb :77 -screen 0 1280x800x24 >/dev/null 2>&1 &
 sleep 2
@@ -48,5 +48,5 @@ done
 cat /tmp/app.log | head -n 60
 echo "colours on screen: ${colours:-none}"
 [ "${colours:-0}" -gt 200 ]
-grep -qi "libmpv" /proc/$pid/maps || for p in $(pgrep bbm-tube); do grep -i libmpv /proc/$p/maps | head -n 1; done
+grep -qi "libmpv" /proc/$pid/maps || for p in $(pgrep flick); do grep -i libmpv /proc/$p/maps | head -n 1; done
 echo "== works on $PRETTY_NAME =="

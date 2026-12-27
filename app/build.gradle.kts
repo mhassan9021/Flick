@@ -33,13 +33,13 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "app.bbmtube.player"
+        applicationId = "app.flick.player"
         minSdk = 26
         targetSdk = 36
         versionCode = 300
         versionName = "3.0.0"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("mhassan9021/Flick")}\"")
         vectorDrawables { useSupportLibrary = true }
         // 64-bit phones and older 32-bit ones, in one file. -Pabi=x86_64 makes one for the emulator.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
@@ -49,7 +49,7 @@ android {
     flavorDimensions += "device"
     productFlavors {
         create("phone") { dimension = "device"; buildConfigField("boolean", "TELEVISION", "false") }
-        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; buildConfigField("boolean", "TELEVISION", "true") }
+        create("tv") { dimension = "device"; applicationId = "app.flick.tv"; buildConfigField("boolean", "TELEVISION", "true") }
     }
 
     signingConfigs {

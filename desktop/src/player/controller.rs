@@ -698,7 +698,7 @@ impl Player {
             ("volume-max", "150"),
             ("hr-seek", "yes"),
             ("force-seekable", "yes"),
-            ("audio-client-name", "BBM-Tube"),
+            ("audio-client-name", "Flick"),
             ("sub-font-size", "42"),
             ("sub-border-size", "2.5"),
             ("sub-auto", "no"),
@@ -742,7 +742,7 @@ impl Player {
         if crate::store::mpv_http_proxy(&proxy) {
             opts_owned.push(("http-proxy".into(), proxy));
         }
-        if let Ok(f) = std::env::var("BBMTUBE_MPV_LOG") {
+        if let Ok(f) = std::env::var("FLICK_MPV_LOG") {
             opts_owned.push(("log-file".into(), f));
         }
         let refs: Vec<(&str, &str)> = opts_owned.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
@@ -1627,7 +1627,7 @@ impl Player {
         self.rotation = rotation_for_video(self.video.as_ref().map(|current| current.id.as_str()), &video.id, self.rotation);
         self.remember_played(&video);
         self.autoplay_next = None;
-        self.playback_timing = std::env::var_os("BBMTUBE_PLAYBACK_TIMING").map(|_| ("open", Instant::now()));
+        self.playback_timing = std::env::var_os("FLICK_PLAYBACK_TIMING").map(|_| ("open", Instant::now()));
         self.keyboard_feedback = None;
         self.preloaded_until = 0.0;
         self.set_playback_ready(false, cx);
@@ -2575,7 +2575,7 @@ impl Player {
     }
 
     fn seek(&mut self, t: f64, mode: &str) {
-        self.playback_timing = std::env::var_os("BBMTUBE_PLAYBACK_TIMING").map(|_| ("seek", Instant::now()));
+        self.playback_timing = std::env::var_os("FLICK_PLAYBACK_TIMING").map(|_| ("seek", Instant::now()));
         self.frame_progress = None;
         self.preloaded_until = 0.0;
         if self.live_session.is_some() && self.seek_live(t, mode) {
@@ -3066,7 +3066,7 @@ impl Player {
     pub fn screenshot(&mut self, cx: &mut Context<Self>) {
         if let Some(m) = &self.mpv {
             let m = m.clone();
-            let dir = dirs::picture_dir().unwrap_or_else(std::env::temp_dir).join("BBM-Tube");
+            let dir = dirs::picture_dir().unwrap_or_else(std::env::temp_dir).join("Flick");
             let name = format!("{}-{}", self.video.as_ref().map(|v| v.id.as_str()).unwrap_or("frame"), self.time as u64);
             cx.spawn(async move |_, cx| {
                 let shot = blocking(move || {
@@ -3894,7 +3894,7 @@ fn rotation_for_video(current_id: Option<&str>, next_id: &str, rotation: u16) ->
 
 /// mpv `vf` chain for per-video rotation.
 ///
-/// BBM-Tube renders through libmpv's software render API (`"sw"`), whose
+/// Flick renders through libmpv's software render API (`"sw"`), whose
 /// `libswscale` path does not apply VO-level `video-rotate`. Rotating in `vf`
 /// transforms the decoded frame before rendering, updates `dwidth`/`dheight`
 /// for aspect layout, and keeps subtitles upright.
@@ -4320,7 +4320,7 @@ mod screenshot_tests {
 
     #[test]
     fn a_screenshot_is_read_only_once_it_is_complete() {
-        let path = std::env::temp_dir().join(format!("bbm-tube-shot-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("flick-shot-{}.png", std::process::id()));
         std::fs::write(&path, b"\x89PNG half").unwrap();
         assert_eq!(finished_png(&path, Duration::from_millis(60)), None);
         let writer = path.clone();

@@ -246,7 +246,7 @@ enum class ExportKind(val fileName: String, val mime: String) {
     NewPipe("newpipe_subscriptions.json", "application/json"),
     Opml("subscriptions.opml", "text/x-opml"),
     Takeout("subscriptions.csv", "text/csv"),
-    Full("bbm_tube_backup.json", "application/json"),
+    Full("flick_backup.json", "application/json"),
 }
 
 private fun qualityIndex(list: List<Pair<Int, String>>, v: Int) = list.indexOfFirst { it.first == v }.coerceAtLeast(0)
@@ -302,7 +302,7 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
         PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
-        PrefItem.Action("When you leave the app or the TV goes off", "The video pauses and keeps its place. No window stays behind", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: 1-play always pauses when you leave it") },
+        PrefItem.Action("When you leave the app or the TV goes off", "The video pauses and keeps its place. No window stays behind", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: Flick always pauses when you leave it") },
     )
 }
 
@@ -444,11 +444,11 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     )
 }
 
-/** Opens Android's page where the user lets BBM-Tube show its window over other apps. */
+/** Opens Android's page where the user lets Flick show its window over other apps. */
 private fun allowOverlay(e: SettingsEnv) {
     val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", e.context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    e.actions.toast("Allow 1-play to display over other apps")
-    runCatching { e.context.startActivity(page) }.onFailure { e.actions.toast("Open Android's settings and allow 1-play to display over other apps") }
+    e.actions.toast("Allow Flick to display over other apps")
+    runCatching { e.context.startActivity(page) }.onFailure { e.actions.toast("Open Android's settings and allow Flick to display over other apps") }
 }
 
 private val WINDOW_SIZES = listOf("system" to "Android's own") + com.streamtube.app.player.WindowSize.entries.map { it.key to it.label }
@@ -622,7 +622,7 @@ private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = list
     PrefItem.Toggle("Save new uploads by itself", "New videos from channels whose bell is on are downloaded as they are found", "New uploads only bring a notification", s.dlNewUploads) { e.set(K.dlNewUploads, it) },
     PrefItem.Toggle("Download on Wi-Fi only", "Downloads wait for an unmetered network", "Downloads use any network", s.dlWifiOnly) { e.set(K.dlWifiOnly, it) },
     PrefItem.Toggle(
-        "Save to Downloads folder", "Files go to Download/BBM-Tube, visible to other apps", "Files stay private to 1-play",
+        "Save to Downloads folder", "Files go to Download/Flick, visible to other apps", "Files stay private to Flick",
         s.dlPublicFolder, enabled = s.dlFolder.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
     ) { e.set(K.dlPublicFolder, it) },
     PrefItem.Action("Open downloads", null, Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openDownloads() },
@@ -635,7 +635,7 @@ private fun engineItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
     PrefItem.Toggle("Nightly versions", "Fixes arrive sooner, with a small risk of new faults", "Stable versions only", s.ytdlpNightly) { e.set(K.ytdlpNightly, it) },
     PrefItem.Custom("About yt-dlp", "cookies age") {
         Text(
-            "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to 1-play. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
+            "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to Flick. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         )
     },
@@ -655,7 +655,7 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
     },
     PrefItem.Custom("Privacy", "account google") {
         Text(
-            "1-play has no account of its own. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
+            "Flick has no account of its own. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         )
@@ -667,18 +667,18 @@ private val BACKUP_DAYS = listOf(0 to "Off", 1 to "Every day", 7 to "Every week"
 private fun backupItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Choice(
         "Automatic backup", BACKUP_DAYS.map { it.second }, idx(BACKUP_DAYS, s.autoBackupDays),
-        description = "A full backup, watch history included, " + (if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/BBM-Tube/Backups" else "in the app's own folder, which goes with the app") + ". The newest five are kept." +
+        description = "A full backup, watch history included, " + (if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/Flick/Backups" else "in the app's own folder, which goes with the app") + ". The newest five are kept." +
             if (s.lastAutoBackup > 0) " Last one: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(s.lastAutoBackup) + "." else "",
     ) { e.set(K.autoBackupDays, BACKUP_DAYS[it].first) },
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
     PrefItem.Action("Move channels by QR code", "To or from a phone, TV or computer on the same Wi-Fi", Icons.Outlined.QrCode2) { e.moveChannels() },
-    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a 1-play backup", Icons.Outlined.FileDownload) { e.pickImport() },
+    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a Flick backup", Icons.Outlined.FileDownload) { e.pickImport() },
     PrefItem.Action("Restore full backup", "Subscriptions, history, playlists and settings", Icons.Outlined.RestartAlt) { e.pickRestore() },
     PrefItem.Group(e.context.getString(R.string.settings_group_export)),
     PrefItem.Action("Export subscriptions (NewPipe JSON)", "Works with NewPipe, LibreTube, Tubular and others", Icons.Outlined.FileUpload) { e.export(ExportKind.NewPipe) },
     PrefItem.Action("Export subscriptions (OPML)", "For RSS readers", Icons.Outlined.FileUpload) { e.export(ExportKind.Opml) },
     PrefItem.Action("Export subscriptions (YouTube CSV)", "The format of Google Takeout", Icons.Outlined.FileUpload) { e.export(ExportKind.Takeout) },
-    PrefItem.Action("Export full backup", "Everything 1-play stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
+    PrefItem.Action("Export full backup", "Everything Flick stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
 )
 
 private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
@@ -729,8 +729,8 @@ private fun ConnectionRow(s: AppSettings) {
 }
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Custom("1-play", "version") { AboutHeader() },
-    PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
+    PrefItem.Custom("Flick", "version") { AboutHeader() },
+    PrefItem.Custom("Developer", "github upstream 1-play contact developer Mohamed Ahmed Hassan Aakash Sharma") { FollowRow(e) },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
     PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
@@ -743,7 +743,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 listOfNotNull(com.streamtube.app.CrashLog.freeze(e.context), com.streamtube.app.CrashLog.read(e.context)).joinToString("\n\n").ifEmpty { null }
             }
             if (report == null) e.actions.toast("No crash and no freeze has been noted") else {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "1-play report").putExtra(Intent.EXTRA_TEXT, report)
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Flick report").putExtra(Intent.EXTRA_TEXT, report)
                 e.context.showChooser(Intent.createChooser(send, "Share report"))
             }
         }
@@ -774,7 +774,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
 
 // ------------------------------------------------------------------ custom rows
 
-/** The maker's page on X. */
+/** Where Flick lives, and the project it came from. */
 @Composable
 private fun FollowRow(e: SettingsEnv) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -784,7 +784,7 @@ private fun FollowRow(e: SettingsEnv) {
                 Text("AS", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Designed and developed by", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Based on 1-play by", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Aakash Sharma", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
             }
         }
@@ -795,12 +795,12 @@ private fun FollowRow(e: SettingsEnv) {
                 Column(Modifier.weight(1f).clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
                     if (github) listOf(Color(0xFFC61741), Color(0xFF351323)) else listOf(Color(0xFF23232A), Color(0xFF0D0D11))))
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                        e.actions.openUrl(if (github) "https://github.com/xskysharma" else "https://x.com/xskysharma")
+                        e.actions.openUrl(if (github) "https://github.com/mhassan9021/Flick" else "https://github.com/xskysharma/1-play")
                     }.padding(14.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp).align(Alignment.End), tint = Color.White)
                     Spacer(Modifier.height(12.dp))
-                    Text(if (github) "GitHub" else "X", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("@xskysharma", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF9E8EE))
+                    Text(if (github) "GitHub" else "1-play", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (github) "@mhassan9021" else "@xskysharma", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF9E8EE))
                 }
             }
         }
@@ -866,7 +866,7 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     val hours = (0..23).map { h -> android.text.format.DateFormat.getTimeFormat(e.context).format(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, 0) }.time) }
     // A TV has no shade: there the list inside the app is what counts.
     if (!tv) add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
-    add(PrefItem.Action("Open the notification centre", "Everything 1-play told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
+    add(PrefItem.Action("Open the notification centre", "Everything Flick told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
     add(PrefItem.Group("Background updates"))
     add(PrefItem.Custom("App update progress", "update version resume install") { UpdateRow(e) })
     add(PrefItem.Choice(
@@ -900,8 +900,8 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     add(PrefItem.Toggle("New videos", "Uploads from channels whose bell is on", "Only listed in the notification centre", s.noticeVideos, icon = Icons.Outlined.PlayCircle) { e.set(K.noticeVideos, it) })
     add(PrefItem.Toggle("Shorts among them", "Shorts count as new videos", "Shorts are left out", s.noticeShorts, icon = com.streamtube.app.ui.icons.AppIcons.ShortsOutlined) { e.set(K.noticeShorts, it) })
     add(PrefItem.Toggle("Finished downloads", "When a file is ready, or couldn't be saved", "Only listed in the notification centre", s.noticeDownloads, icon = Icons.Outlined.Download) { e.set(K.noticeDownloads, it) })
-    if (s.checkUpdates) add(PrefItem.Toggle("New versions of 1-play", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
-    else add(PrefItem.Action("New versions of 1-play", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
+    if (s.checkUpdates) add(PrefItem.Toggle("New versions of Flick", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
+    else add(PrefItem.Action("New versions of Flick", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
     add(PrefItem.Group("How"))
     add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "This is with the app closed; 15 minutes is the soonest Android allows, and it may wait longer to save power. While the app is open it looks every few minutes, and at once when you open it.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
     add(PrefItem.Custom("Look now", "check last looked bells") { LookNow(e) })
@@ -916,7 +916,7 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
         add(PrefItem.Custom("Late or missing notifications", "battery background unrestricted") { BackgroundRow(e) })
         add(PrefItem.Action("Send a test", "Shows a notification now", Icons.Outlined.NotificationsActive) {
             e.actions.toast(
-                if (!e.c.notices.test()) "Android holds 1-play's notifications back. Allow them at the top of this page"
+                if (!e.c.notices.test()) "Android holds Flick's notifications back. Allow them at the top of this page"
                 else if (e.c.notices.quietNow()) "Sent without a sound: quiet hours are on" else "Sent. Pull down from the top of the screen to see it"
             )
         })
@@ -929,7 +929,7 @@ private fun LinksRow(e: SettingsEnv) {
     var look by remember { mutableStateOf(0) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { look++; onPauseOrDispose { } }
     val ours = remember(look) { com.streamtube.app.ui.LinkSetup.ours(e.context) }
-    StateRow(androidx.compose.material.icons.Icons.Outlined.Link, "Open YouTube links here", if (ours == true) "A YouTube link in any app opens in 1-play" else "Tap to make links from any app open in 1-play", bad = false) { e.actions.setUpLinks() }
+    StateRow(androidx.compose.material.icons.Icons.Outlined.Link, "Open YouTube links here", if (ours == true) "A YouTube link in any app opens in Flick" else "Tap to make links from any app open in Flick", bad = false) { e.actions.setUpLinks() }
 }
 
 /** One row that says how things stand, in the same shape as the rows around it. */
@@ -983,8 +983,8 @@ private fun BackgroundRow(e: SettingsEnv) {
     StateRow(
         Icons.Outlined.BatteryAlert, "Late or missing notifications",
         when {
-            held -> "Android stops 1-play in the background, so nothing arrives while it is closed. Tap, then Battery, then allow background activity"
-            free -> "1-play may work in the background. If they are still late, allow auto-launch in the phone's settings"
+            held -> "Android stops Flick in the background, so nothing arrives while it is closed. Tap, then Battery, then allow background activity"
+            free -> "Flick may work in the background. If they are still late, allow auto-launch in the phone's settings"
             else -> "Android may delay them to save power. Tap, then Battery, then Unrestricted or Allow background activity"
         }, bad = held,
         onClick = {
@@ -1149,7 +1149,7 @@ fun SettingsScreen(category: String?) {
             busy = "Restoring…"
             val msg = runCatching { withContext(Dispatchers.Default) {
                 val text = readText(context, uri)
-                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a 1-play backup")
+                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a Flick backup")
                 val r = FullBackup.restore(text, c.db, c.settings, c.bells::seen)
                 c.bells.schedule()
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
@@ -1367,7 +1367,7 @@ private fun AboutCard(env: SettingsEnv, picked: Boolean, onOpen: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlayMark(Modifier.size(52.dp))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text("1-play", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp,
+                    Text("Flick", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp,
                         letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onSurface)
                     PremiumBadge(small = true)
                 }

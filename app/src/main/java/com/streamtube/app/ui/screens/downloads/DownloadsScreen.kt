@@ -417,8 +417,8 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
                 s.dlFolder.isNotEmpty() -> withContext(Dispatchers.IO) {
                     runCatching { Folders.name(context, s.dlFolder) }.getOrNull() ?: "Folder unavailable"
                 }
-                s.dlPublicFolder -> "Download \u203a BBM-Tube"
-                else -> "1-play's own folder"
+                s.dlPublicFolder -> "Download \u203a Flick"
+                else -> "Flick's own folder"
             }
         }
         Row(

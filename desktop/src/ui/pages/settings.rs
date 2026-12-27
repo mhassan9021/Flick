@@ -231,7 +231,7 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     }
     if id == "app-language" {
         crate::i18n::apply_component_locale();
-        window.set_window_title(&format!("{} - 1-play", t("Settings")));
+        window.set_window_title(&format!("{} - Flick", t("Settings")));
     } else {
         apply_theme(Some(window), cx);
         crate::player::controller::apply_settings(cx);
@@ -676,7 +676,7 @@ impl SettingsPage {
                     div()
                         .text_sm()
                         .text_color(p.text)
-                        .child(t("These are built into 1-play, so they work without YouTube Premium and without signing in.")),
+                        .child(t("These are built into Flick, so they work without YouTube Premium and without signing in.")),
                 )
         });
         card(cx)
@@ -684,7 +684,7 @@ impl SettingsPage {
             .child(row("Background play", "Keep playing when the window is minimised (off: pause, resume on restore)", switch("bgp", s.background_play, |s, v| s.background_play = v, cx), cx))
             .child(row(
                 "Independent tab playback",
-                "Play up to three tabs at once. Restart 1-play to apply.",
+                "Play up to three tabs at once. Restart Flick to apply.",
                 switch("independent-tab-playback", s.independent_tab_playback, |s, v| s.independent_tab_playback = v, cx),
                 cx,
             ))
@@ -895,19 +895,19 @@ impl SettingsPage {
             ))
             .child(row(
                 "Open YouTube links here",
-                "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open 1-play.",
+                "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open Flick.",
                 pill("link-paste", Some("clipboard"), "Paste link", cx).on_click(|_, window, cx| window.defer(cx, crate::ui::app::paste_link)),
                 cx,
             ))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimise to tray",
-                "Keep 1-play open in the Windows notification area when you minimise or close it",
+                "Keep Flick open in the Windows notification area when you minimise or close it",
                 switch("minimize-to-tray", s.minimize_to_tray, |s, v| s.minimize_to_tray = v, cx),
                 cx,
             )))
             .when(cfg!(windows), |card| card.child(row(
                 "Start with Windows",
-                "Open 1-play in the notification area when you sign in to Windows",
+                "Open Flick in the notification area when you sign in to Windows",
                 switch("autostart", s.start_with_windows, |s, v| s.start_with_windows = v, cx),
                 cx,
             )))
@@ -1404,7 +1404,7 @@ impl SettingsPage {
         card(cx)
             .child(row(
                 "Playback client",
-                "Which YouTube app 1-play presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
+                "Which YouTube app Flick presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
                 self.choice(
                     "sb2",
                     &[
@@ -1487,7 +1487,7 @@ impl SettingsPage {
                 "yt-dlp",
                 &match &self.ytdlp_version {
                     Some(v) => tf!("Installed ({0}). Downloads in every quality, with SponsorBlock chapters", v),
-                    None => "Needed for downloads above 360p. 1-play can fetch it for you".into(),
+                    None => "Needed for downloads above 360p. Flick can fetch it for you".into(),
                 },
                 if let Some(f) = crate::downloads::ytdlp_fetch() {
                     fetch_progress("ytdlp-prog", f, cx)
@@ -1504,7 +1504,7 @@ impl SettingsPage {
                 "FFmpeg",
                 match self.ffmpeg_found {
                     Some(true) => "Installed. Joins the video and audio of downloads above 360p",
-                    Some(false) => "Needed to join video and audio above 360p. 1-play can fetch it for you",
+                    Some(false) => "Needed to join video and audio above 360p. Flick can fetch it for you",
                     None => "",
                 },
                 if let Some(f) = crate::downloads::ffmpeg_fetch() {
@@ -1559,11 +1559,11 @@ impl SettingsPage {
                 card(cx)
                     .child(row(
                         "Import",
-                        "A backup from 1-play or BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
+                        "A backup from Flick or Flick on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
                         import_button("imp", cx),
                         cx,
                     ))
-                    .child(row("Export full backup", "", export_button("exp-all", "bbm-tube-backup.json", ExportKind::Backup, cx), cx))
+                    .child(row("Export full backup", "", export_button("exp-all", "flick-backup.json", ExportKind::Backup, cx), cx))
                     .child({
                         let days = store::settings_snapshot().auto_backup_days;
                         let mut choices = div().flex().gap_2();
@@ -1594,7 +1594,7 @@ impl SettingsPage {
                 toast(cx, t("Sent. If nothing appears, check the system's notification settings and Do not disturb"));
             }), cx))
             .when(cfg!(windows), |d| {
-                d.child(row("Windows notification settings", "If nothing appears, allow 1-play there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
+                d.child(row("Windows notification settings", "If nothing appears, allow Flick there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
                     if open::that("ms-settings:notifications").is_err() {
                         toast(cx, t("Windows settings could not be opened"));
                     }
@@ -1614,9 +1614,9 @@ impl SettingsPage {
                     .when(s.notify_videos, |d| {
                         let every = self.choice("nt-every", &[(2u32, "As fast as possible (every 2 minutes)"), (5, "Every 5 minutes"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
                         let note = if cfg!(windows) {
-                            "While 1-play is running, also in the notification area. Nothing is checked once it is fully closed: turn on Minimise to tray and Start with Windows under General to keep it going. Many channels take a little longer, and it pauses while you are incognito."
+                            "While Flick is running, also in the notification area. Nothing is checked once it is fully closed: turn on Minimise to tray and Start with Windows under General to keep it going. Many channels take a little longer, and it pauses while you are incognito."
                         } else {
-                            "While 1-play is running, also when it is minimised. Nothing is checked once it is closed. Many channels take a little longer, and it pauses while you are incognito."
+                            "While Flick is running, also when it is minimised. Nothing is checked once it is closed. Many channels take a little longer, and it pauses while you are incognito."
                         };
                         d.child(row("Look for new videos", note, every, cx))
                     })
@@ -1645,16 +1645,16 @@ impl SettingsPage {
                 .child(crate::ui::wordmark(cx).text_2xl())
                 .child(crate::ui::premium_badge(cx))
                 .child(div().text_sm().text_color(pal(cx).text2).child(tf!("Version {0}", env!("CARGO_PKG_VERSION")))))
-            .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
+            .child(row("A new home for YouTube", "Flick is now Flick",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
                 }), cx))
-            .child(if matches_settings_search(&[t("Developer"), "Aakash Sharma", "GitHub", t("Follow on X (Twitter)"), "@xskysharma"]) {
+            .child(if matches_settings_search(&[t("Developer"), "Mohamed Ahmed Hassan", "Aakash Sharma", "GitHub", "1-play", "@mhassan9021", "@xskysharma"]) {
                 let p = pal(cx);
                 let mut links = div().flex().flex_wrap().gap_3().w_full();
-                for (id, label, url, colour) in [
-                    ("about-github", "GitHub", "https://github.com/xskysharma", 0xa90e37),
-                    ("about-x", "X", "https://x.com/xskysharma", 0x101016),
+                for (id, label, url, colour, handle) in [
+                    ("about-github", "GitHub", "https://github.com/mhassan9021/Flick", 0xa90e37, "@mhassan9021"),
+                    ("about-upstream", "1-play", "https://github.com/xskysharma/1-play", 0x101016, "@xskysharma"),
                 ] {
                     links = links.child(div().id(id).flex_1().min_w(px(146.)).flex().flex_col().gap_2()
                         .rounded(px(20.)).bg(rgb(colour)).text_color(white()).p_4().cursor_pointer()
@@ -1663,7 +1663,7 @@ impl SettingsPage {
                         .child(div().flex().items_center().justify_between()
                             .child(div().text_lg().font_weight(FontWeight::BOLD).child(label))
                             .child(icon("external-link").size(rems(1.125)).text_color(white())))
-                        .child(div().text_sm().child("@xskysharma")));
+                        .child(div().text_sm().child(handle)));
                 }
                 div().flex().flex_col().gap_3().p_4().rounded(px(liquid::CARD_RADIUS))
                     .bg(p.well()).border_1().border_color(p.rim())
@@ -1671,7 +1671,7 @@ impl SettingsPage {
                         .child(div().size(px(50.)).rounded_full().bg(rgb(0xb30d37)).text_color(white())
                             .flex().items_center().justify_center().font_weight(FontWeight::BOLD).child("AS"))
                         .child(div().flex().flex_col()
-                            .child(div().text_sm().text_color(p.text2).child("Designed and developed by"))
+                            .child(div().text_sm().text_color(p.text2).child("Based on 1-play by"))
                             .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child("Aakash Sharma"))))
                     .child(links).into_any_element()
             } else {
@@ -1685,7 +1685,7 @@ impl SettingsPage {
                 // observer re-rendering this redrew the window on every frame
                 let status = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()).unwrap_or(Status::Idle);
                 let text = match &status {
-                    Status::Idle => t("Updates come from the BBM-Tube repository on GitHub").to_string(),
+                    Status::Idle => t("Updates come from the Flick repository on GitHub").to_string(),
                     Status::Checking => t("Checking…").to_string(),
                     Status::UpToDate => t("You have the latest version").to_string(),
                     Status::Available(r) => tf!("{0} is available", r.name),
@@ -1701,7 +1701,7 @@ impl SettingsPage {
                 row("Updates", &text, btn, cx)
             })
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
-            .child(row("Download updates in the background", "A new version comes by itself, also after 1-play is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
+            .child(row("Download updates in the background", "A new version comes by itself, also after Flick is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
             .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");

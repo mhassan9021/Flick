@@ -1,10 +1,10 @@
 # Starts the app in a folder and checks that it opens a window, draws, and loads its video engine.
-# Usage: try.ps1 <folder with bbm-tube.exe> [picture.jpg]
+# Usage: try.ps1 <folder with flick.exe> [picture.jpg]
 param([string]$Folder, [string]$Picture)
 $ErrorActionPreference = 'Stop'
-$env:BBMTUBE_PERF = '1'
-$env:BBMTUBE_DATA_DIR = Join-Path $env:RUNNER_TEMP "try-data-$PID"
-$exe = Join-Path (Resolve-Path $Folder) 'bbm-tube.exe'
+$env:FLICK_PERF = '1'
+$env:FLICK_DATA_DIR = Join-Path $env:RUNNER_TEMP "try-data-$PID"
+$exe = Join-Path (Resolve-Path $Folder) 'flick.exe'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
 using System; using System.Runtime.InteropServices;

@@ -15,7 +15,7 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, connection, fdo, interface};
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
-const NAME: &str = "org.mpris.MediaPlayer2.bbmtube";
+const NAME: &str = "org.mpris.MediaPlayer2.flick";
 /// Microseconds per second: MPRIS positions and lengths are in µs.
 const US: f64 = 1_000_000.0;
 
@@ -41,7 +41,7 @@ enum Emit {
 /// (video ids contain `-`, which object paths don't allow).
 fn track_id(video: &str) -> OwnedObjectPath {
     let hex: String = video.bytes().map(|b| format!("{b:02x}")).collect();
-    OwnedObjectPath::try_from(format!("/org/bbmtube/video/v{hex}")).expect("hex is a valid object path element")
+    OwnedObjectPath::try_from(format!("/org/flick/video/v{hex}")).expect("hex is a valid object path element")
 }
 
 fn owned<'a>(v: impl Into<Value<'a>>) -> Option<OwnedValue> {
@@ -77,13 +77,13 @@ impl Root {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn identity(&self) -> &str {
-        "1-play"
+        "Flick"
     }
 
-    /// packaging/linux/bbm-tube.desktop; the widgets take the app's icon from it.
+    /// packaging/linux/flick.desktop; the widgets take the app's icon from it.
     #[zbus(property(emits_changed_signal = "const"))]
     fn desktop_entry(&self) -> &str {
-        "bbm-tube"
+        "flick"
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
@@ -156,7 +156,7 @@ impl Player {
     }
 
     fn open_uri(&self, _uri: &str) -> fdo::Result<()> {
-        Err(fdo::Error::NotSupported("1-play doesn't open URIs over MPRIS".into()))
+        Err(fdo::Error::NotSupported("Flick doesn't open URIs over MPRIS".into()))
     }
 
     #[zbus(signal)]
@@ -298,7 +298,7 @@ async fn emit(player: &InterfaceRef<Player>, what: Emit) -> zbus::Result<()> {
 /// Where the current video's thumbnail is kept for the widgets (they read files
 /// more reliably than http URLs).
 fn art_dir() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("bbm-tube").join("mpris"))
+    Some(dirs::cache_dir()?.join("flick").join("mpris"))
 }
 
 /// Downloads the video's thumbnail next to nothing else (the previous one is
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn track_ids_are_object_paths() {
-        assert_eq!(track_id("dQw4w9WgXcQ").as_str(), "/org/bbmtube/video/v6451773477395767586351");
+        assert_eq!(track_id("dQw4w9WgXcQ").as_str(), "/org/flick/video/v6451773477395767586351");
         assert!(track_id("a-_b").as_str().ends_with("/v612d5f62"));
     }
 

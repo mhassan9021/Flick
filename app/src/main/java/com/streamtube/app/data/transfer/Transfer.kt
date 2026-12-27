@@ -104,7 +104,7 @@ data class TransferMessage(
 
 /** What both sides do alike: the lock on each message, and what is accepted from the other. */
 internal class TransferWire(key: ByteArray) {
-    private val secret = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("bbm-tube transfer 1".toByteArray() + key), "AES")
+    private val secret = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("flick transfer 1".toByteArray() + key), "AES")
 
     fun lock(plain: ByteArray, from: String, nonce: ByteArray = ByteArray(12).also { SecureRandom().nextBytes(it) }): ByteArray =
         nonce + Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.ENCRYPT_MODE, secret, GCMParameterSpec(128, nonce)); updateAAD(from.toByteArray()); doFinal(plain) }
@@ -120,7 +120,7 @@ internal class TransferWire(key: ByteArray) {
     fun receive(socket: Socket, from: String): TransferMessage {
         val input = DataInputStream(socket.getInputStream().buffered())
         val size = input.readInt()
-        if (size !in 29..MAX_BYTES) throw IOException("Not a BBM-Tube device")
+        if (size !in 29..MAX_BYTES) throw IOException("Not a Flick device")
         // Read bit by bit: a stranger's large number must not reserve memory for something never sent.
         val b = input.readExactly(size)
         return json.decodeFromString(TransferMessage.serializer(), unlock(b, from).toString(Charsets.UTF_8))

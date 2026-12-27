@@ -145,7 +145,7 @@ data class AppSettings(
     val dlAudioOnly: Boolean = false,
     val dlWifiOnly: Boolean = false,
     val dlPublicFolder: Boolean = true,
-    /** A folder from Android's picker, such as one on an SD card; empty for Download/BBM-Tube. */
+    /** A folder from Android's picker, such as one on an SD card; empty for Download/Flick. */
     val dlFolder: String = "",
     /** The download buttons start at once with these choices, instead of asking. */
     val dlOneTap: Boolean = false,
@@ -163,7 +163,7 @@ data class AppSettings(
     /** The proxy is used only for a video that is blocked in this country. */
     val proxyOnlyBlocked: Boolean = false,
     val proxyPort: Int = 0,
-    // Added by BBM-Tube
+    // Added by Flick
     /** Player: videos start zoomed to fill the screen in fullscreen. */
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */

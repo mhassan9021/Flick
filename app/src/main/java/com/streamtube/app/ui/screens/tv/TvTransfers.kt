@@ -203,7 +203,7 @@ private fun brief(downloads: List<DownloadEntity>, update: UpdateState): Brief {
 
 /** What the capsule says under itself: the title of the one thing, or how many there are. */
 internal fun TvTransfers.title(): String {
-    val app = if (update !is UpdateState.Idle) "1-play ${update.about?.version.orEmpty()}".trim() else null
+    val app = if (update !is UpdateState.Idle) "Flick ${update.about?.version.orEmpty()}".trim() else null
     val n = downloads.size + if (app != null) 1 else 0
     return if (n > 1) "$n downloads" else app ?: downloads.firstOrNull()?.title.orEmpty()
 }
@@ -411,7 +411,7 @@ private fun UpdateRow(
         else -> Format.meta("New version", release.apkSize.takeIf { it > 0 }?.let(Format::bytes))
     }
     TransferRow(
-        if (floating) "Update to 1-play ${release.version}" else "1-play ${release.version}", detail, (state as? UpdateState.Downloading)?.progress ?: stopped ?: if (floating && (state is UpdateState.Ready || state is UpdateState.Installing)) 1f else null, sign, act,
+        if (floating) "Update to Flick ${release.version}" else "Flick ${release.version}", detail, (state as? UpdateState.Downloading)?.progress ?: stopped ?: if (floating && (state is UpdateState.Ready || state is UpdateState.Installing)) 1f else null, sign, act,
         onClick = {
             when (state) {
                 is UpdateState.Downloading -> c.updater.stop()

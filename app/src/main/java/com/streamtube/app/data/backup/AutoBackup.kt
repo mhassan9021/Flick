@@ -22,10 +22,10 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
-/** Full backups made by themselves, in Download/BBM-Tube/Backups, where they outlive the app. */
+/** Full backups made by themselves, in Download/Flick/Backups, where they outlive the app. */
 object AutoBackup {
     private const val WORK = "auto-backup"
-    private const val PREFIX = "bbm-tube-auto-"
+    private const val PREFIX = "flick-auto-"
     const val KEEP = 5
 
     /** [days] between backups; 0 turns them off. */
@@ -45,7 +45,7 @@ object AutoBackup {
     suspend fun run(context: Context, text: String) = withContext(Dispatchers.IO) {
         val name = fileName(LocalDateTime.now())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) save(context, name, text) else {
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "BBM-Tube/Backups").apply { mkdirs() }
+            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Flick/Backups").apply { mkdirs() }
             File(dir, name).writeText(text)
             outdated(dir.list().orEmpty().toList()).forEach { File(dir, it).delete() }
         }
@@ -58,7 +58,7 @@ object AutoBackup {
         val uri = resolver.insert(table, ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/json")
-            put(MediaStore.Downloads.RELATIVE_PATH, "Download/BBM-Tube/Backups")
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/Flick/Backups")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }) ?: throw IOException("Couldn't create the backup file")
         try {

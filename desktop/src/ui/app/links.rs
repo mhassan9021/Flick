@@ -187,7 +187,7 @@ mod tests {
             "https://youtube.com/live/dQw4w9WgXcQ?feature=share",
             "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
             "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
-            "bbm-tube://open?url=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ",
+            "flick://open?url=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ",
         ] {
             assert_eq!(start(link), None, "{link}");
         }

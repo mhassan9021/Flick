@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Flick
+GenericName=Video player
+Comment=An independent video player
+Exec=flick %u
+Icon=flick
+Terminal=false
+Categories=AudioVideo;Video;Player;Network;
+Keywords=youtube;video;player;live;music;
+MimeType=x-scheme-handler/flick;
+StartupWMClass=flick

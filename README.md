@@ -1,95 +1,66 @@
 <p align="center">
-  <img src="desktop/assets/logo.png" width="108" alt="1-play Premium logo">
+  <img src="desktop/assets/logo.png" width="112" alt="Flick">
 </p>
-<h1 align="center">1-play Premium</h1>
-<p align="center"><strong>Version 3.0.0</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
-A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
-Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
+<h1 align="center">Flick</h1>
+<p align="center"><strong>Version 3.0.0</strong> &nbsp; · &nbsp; Windows &nbsp; / &nbsp; Linux &nbsp; / &nbsp; Android &nbsp; / &nbsp; Android TV</p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+**Flick is an independent player for YouTube, for Windows, Linux and Android.** Follow channels without a Google account, rewind live streams where the channel allows it, listen in the background, and keep a video above other windows while you work. Subscriptions, history and playlists stay on your own device, and they can move between your devices by QR code over your own Wi-Fi.
 
-## About 1-play
+## A modified version of 1-play
 
-**1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
+Flick is a modified version of [1-play](https://github.com/xskysharma/1-play), by [Aakash Sharma](https://github.com/xskysharma).
 
-### 1-play 3.0.0 on Android
+**Modified on 27 December 2026:** renamed to Flick, with a new icon and artwork, its own package names and identifiers, and in-app updates served from this repository instead of the original one. Apart from those renames the program is the original.
 
-<table>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home.png" width="100%" alt="1-play Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search.png" width="100%" alt="1-play Android floating search suggestions"></td>
-</tr>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings.png" width="100%" alt="1-play Android grouped settings"></td>
-<td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/android-about.png" width="100%" alt="1-play Premium Android About page version 3.0.0, designed and developed by Aakash Sharma"></td>
-</tr>
-</table>
+Both the original and this version are under the GNU General Public License, version 3: see [LICENSE](LICENSE). Copyright in the original work stays with its authors, and the notices in the source files are kept as they were. The complete source of this version is this repository.
 
-### 1-play 3.0.0 on Windows and Linux
+## What it does
 
-<table>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Welcome</strong><br><br><img src="docs/images/desktop-welcome.png" width="100%" alt="1-play Premium welcome, BBM-Tube is now 1-play"></td>
-<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player.png" width="100%" alt="1-play desktop player with download and save controls"></td>
-</tr>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player-2.png" width="100%" alt="1-play desktop player with Up next"></td>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/desktop-settings.png" width="100%" alt="1-play desktop General settings with glass theme and accent colour"></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/desktop-about.png" width="100%" alt="1-play Premium About page version 3.0.0, designed and developed by Aakash Sharma"></td>
-</tr>
-</table>
+- Home, Shorts, subscriptions, channels, playlists, search and live streams with chat
+- Rewind live streams, up to four hours where the channel allows it
+- Background play, picture-in-picture, downloads and audio-only mode
+- Subscriptions, groups and history kept on your computer or phone, with automatic backups
+- Move your subscriptions between your own devices by QR code, over your own Wi-Fi
+- Two Android builds from one project: phones and tablets, and Android TV
 
-## What's new in 3.0.0
+## Install
 
-BBM-Tube is now **1-play**. Back up your library in Settings first, then install the matching file over your existing app without uninstalling it.
+There are no store builds. Everything comes from this repository.
 
-- A new welcome screen explains the change of name. Open Settings, About to read it again.
-- Android has a new launcher icon, grouped settings and a floating search field with scrollable recent searches.
-- Windows and Linux have a revised About page and links to the developer's profiles.
-- Future update checks use the new 1-play repository.
+### Windows
 
-## Move your subscriptions
+1. Open [Releases](../../releases) and take the newest `Flick-<version>-Windows-x64-portable.zip`.
+2. Right-click it, Extract All, open the `Flick` folder, and run `flick.exe`.
+3. Keep the folder together: the other files next to the exe are the video engine and have to stay where they are.
 
-Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
+The build has no paid publisher certificate, so Windows shows an unknown-publisher warning. Choose More info, then Run anyway.
 
-## Get 1-play 3.0.0
+### Android and Android TV
 
-| Download | Best for |
-| --- | --- |
-| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+The two APKs are built by this repository's own workflow and come out **unsigned**. Sign them with your own key before installing:
 
-Install the matching package over your current version to keep your library.
+```
+apksigner sign --ks your.keystore --out Flick-phone.apk app-phone-release-unsigned.apk
+apksigner sign --ks your.keystore --out Flick-tv.apk app-tv-release-unsigned.apk
+```
 
-## Find your controls
+Keep that key. Android refuses an update that is signed with a different one.
 
-| What you want to do | How it works |
-| --- | --- |
-| Replay a live moment | Drag the timeline back, then choose **Catch up** or **Go live**. The stream must offer a rewind window. |
-| Listen with the screen off | Choose **Headphones** on Android for background audio. |
-| Change the small window's size | On Android, pinch or drag a lower corner of the floating player. On desktop, drag a corner or press **S** to cycle through three sizes. |
-| Fill the minutes you have | Press **Time to spare** on Home and turn the dial. **Others** picks again. |
-| Move channels to another device | Press the QR button on both devices. Scan the code, or type its 26 characters on a computer. Both devices must be on the same Wi-Fi. One phone's hotspot works too. The camera is used only for this, and no picture is kept. |
-| Choose what you are told | Open **Settings → Notifications**. Turn on the bell of a channel to hear about its new videos. |
-| Search by voice | Press the microphone. Windows and Linux understand you on the computer itself, after one download of about 250 MB. Android uses the speech service of your device. From Android 13 the one that works on the device where there is one, otherwise the usual service, which may send the recording to its maker. |
-| Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. **Back** keeps the video playing at the foot of the page, with Pause, Full screen and Stop. |
-| Fit the app to a TV | **Settings → TV screen** lets you adjust the interface size, margins, cards and menu. |
-| Choose a colour | Open **Settings → General** and pick one of ten accents. |
+- Phones, foldables and tablets: package `app.flick.player`, Android 8.0 or later
+- Android TV and Google TV: package `app.flick.tv`, Android 8.0 or later
 
-## Trust and compatibility
+### Linux
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.0/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Not built yet. `desktop/packaging/linux` holds the packaging scripts.
 
-## Credits
+## Build it yourself
 
-1-play builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg, sherpa-onnx, Whisper and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
+[BUILD.md](BUILD.md) has the toolchains and the commands for both the desktop app and the Android apps.
 
-1-play is an independent project and is not made, endorsed or supported by YouTube or Google.
+## Reporting a problem
 
-[Report an issue](https://github.com/xskysharma/1-play/issues) · [Build instructions](BUILD.md)
+Open an issue here. For anything security-related, [SECURITY.md](SECURITY.md) says how to report it privately.
+
+## Not affiliated
+
+Flick is an independent project. It is not made, endorsed or supported by YouTube or Google.
