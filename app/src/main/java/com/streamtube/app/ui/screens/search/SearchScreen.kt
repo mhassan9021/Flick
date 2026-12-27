@@ -229,7 +229,7 @@ fun SearchScreen(initial: String?) {
                 Results(vm)
             }
         }
-        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 58.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
@@ -281,10 +281,10 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
         .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
         .distinct().take(if (text.isBlank()) 20 else 4).toList()
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
       LazyColumn(Modifier.widthIn(max = 636.dp).fillMaxWidth().clip(shape)
-          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)).faceted(shape),
+          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.91f)).faceted(shape),
           contentPadding = PaddingValues(vertical = 10.dp)) {
         if (text.isBlank()) {
             item("shortcuts") { SearchStart(vm) }
@@ -292,7 +292,16 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
         } else if (matchingHistory.isEmpty() && rest.isEmpty()) {
             item("submit") { SuggestionRow(Icons.Outlined.Search, text.trim(), text, { onPick(text) }, { onFill(text.trim()) }, null) }
         }
-        items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
+        if (text.isBlank() && matchingHistory.isNotEmpty()) {
+            item("history-chips") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(matchingHistory, key = { it }) { q ->
+                        SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }, chip = true)
+                    }
+                }
+            }
+        } else items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
         if (text.isNotBlank()) items(rest, key = { "s$it" }) { q -> SuggestionRow(Icons.Outlined.Search, q, text, { onPick(q) }, { onFill(q) }, null) }
       }
     }
@@ -340,7 +349,7 @@ private fun SearchStart(vm: SearchViewModel) {
         items(shortcuts) { (icon, label, open) ->
             Column(Modifier.pressable(onClick = open, corner = 18.dp).padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(46.dp).clip(CircleShape).background(colours.surface).faceted(CircleShape),
+                Box(Modifier.size(48.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
                     contentAlignment = Alignment.Center) { Icon(icon, null, tint = colours.onSurface) }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = colours.onSurface)
             }
@@ -349,13 +358,15 @@ private fun SearchStart(vm: SearchViewModel) {
 }
 
 @Composable
-private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, q: String, typed: String, onClick: () -> Unit, onFill: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, q: String, typed: String, onClick: () -> Unit, onFill: () -> Unit, onLongClick: (() -> Unit)?, chip: Boolean = false) {
+    val row = if (chip) Modifier.widthIn(min = 140.dp, max = 256.dp).clip(CircleShape)
+        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.065f)) else Modifier.fillMaxWidth()
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        row.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(if (chip) 8.dp else 20.dp))
         val label = buildAnnotatedString {
             val t = typed.trim()
             if (t.isNotEmpty() && q.startsWith(t, ignoreCase = true)) {
@@ -363,7 +374,7 @@ private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(q.substring(t.length)) }
             } else append(q)
         }
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 2)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = !chip), maxLines = if (chip) 1 else 2, overflow = TextOverflow.Ellipsis)
         IconButton(onClick = onFill) { Icon(Icons.AutoMirrored.Outlined.CallMade, "Use", Modifier.size(20.dp).then(Modifier), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
