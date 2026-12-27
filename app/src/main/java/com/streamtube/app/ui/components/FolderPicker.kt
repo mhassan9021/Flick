@@ -60,7 +60,7 @@ fun FolderRow(modifier: Modifier = Modifier) {
     val place = when {
         s.dlFolder.isNotEmpty() -> Folders.name(context, s.dlFolder)
         s.dlPublicFolder -> "Phone storage › Download › BBM-Tube"
-        else -> "BBM-Tube's own folder"
+        else -> "1-play's own folder"
     }
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text("Save to", style = MaterialTheme.typography.bodyLarge)

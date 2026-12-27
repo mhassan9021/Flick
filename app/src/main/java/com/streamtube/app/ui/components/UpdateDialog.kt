@@ -141,7 +141,7 @@ private fun Hero(release: AppRelease, low: Boolean, modifier: Modifier) {
             },
             contentAlignment = Alignment.Center,
         ) { Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(72.dp)) }
-        Text("BBM-Tube ${release.version}", Modifier.padding(top = if (low) 0.dp else 10.dp, start = 12.dp, end = 12.dp).semantics { heading() }, color = ink, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("1-play ${release.version}", Modifier.padding(top = if (low) 0.dp else 10.dp, start = 12.dp, end = 12.dp).semantics { heading() }, color = ink, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text("Aakash Sharma", Modifier.padding(top = 3.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text("Developer", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
         Row(Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) { contentDescription = "From version ${BuildConfig.VERSION_NAME.substringBefore('-')} to ${release.version}, ${release.apkSize / 1_048_576} megabytes" }, verticalAlignment = Alignment.CenterVertically) {
@@ -220,7 +220,7 @@ private fun Changes(release: AppRelease, modifier: Modifier) {
 private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) {
     val note = when (state) {
         is UpdateState.Error -> state.message
-        is UpdateState.Installing -> "Android asks you to confirm, then BBM-Tube opens again."
+        is UpdateState.Installing -> "Android asks you to confirm, then 1-play opens again."
         is UpdateState.Downloading -> if (state.waiting) "Waiting for Wi-Fi or a connection. It goes on by itself." else "Go on with anything you like. The download continues in the background."
         is UpdateState.Ready -> "Downloaded and checked. Your library and settings stay."
         else -> "It downloads in the background while you go on. Your library and settings stay."

@@ -1,5 +1,9 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -129,7 +133,7 @@ fun HideOnScrollScaffold(
 }
 
 @Composable
-fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Boolean = false) {
+fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(28.dp))
         Spacer(Modifier.width(6.dp))
@@ -137,15 +141,15 @@ fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Bool
         androidx.compose.foundation.layout.Column {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("BBM-") }
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("1-") }
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("play") }
                 },
                 fontSize = 19.sp, lineHeight = if (under) 21.sp else androidx.compose.ui.unit.TextUnit.Unspecified, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
             )
-            if (premium && under) PremiumBadge(Modifier.padding(start = 1.dp), small = true)
+            if (premium) PremiumBadge(Modifier.padding(start = 1.dp), small = true)
         }
-        if (premium && !under) PremiumBadge(Modifier.padding(start = 9.dp))
+
     }
 }
 
@@ -153,11 +157,11 @@ fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Bool
 @Composable
 fun PremiumBadge(modifier: Modifier = Modifier, small: Boolean = false) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val body = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xFF4A2A7C), Color(0xFF34195C)) else listOf(Color(0xFFF1E8FF), Color(0xFFDFCDFC))) }
-    val edge = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xCC9A6BE8), Color(0x557A48C8)) else listOf(Color(0xFFC9AEF5), Color(0xFFA980EA))) }
+    val body = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xFF51323D), Color(0xFF31212A)) else listOf(Color(0xFFFFF5F8), Color(0xFFF4DFE8))) }
+    val edge = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xCCA87E90), Color(0x557A485C)) else listOf(Color(0xFFFFFFFF), Color(0xFFE7CCD8))) }
     Text(
         "Premium", fontSize = if (small) 9.sp else 11.sp, lineHeight = if (small) 11.sp else 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.sp, maxLines = 1, softWrap = false,
-        color = if (dark) Color(0xFFF6F0FF) else Color(0xFF4A1F8F),
+        color = if (dark) Color(0xFFF6F0FF) else Color(0xFF2B1D26),
         modifier = modifier.background(body, CircleShape).border(1.dp, edge, CircleShape).padding(horizontal = if (small) 6.dp else 7.5.dp, vertical = if (small) 1.5.dp else 4.dp),
     )
 }
@@ -244,5 +248,47 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         actions()
+    }
+}
+
+@Composable
+internal fun PlayIdentity() {
+    Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(88.dp))
+    Text("1-play", fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-1).sp, color = MaterialTheme.colorScheme.onSurface)
+    PremiumBadge()
+}
+
+@Composable
+internal fun WelcomeToPlay(onContinue: () -> Unit) {
+    val tv = com.streamtube.app.ui.LocalTelevision.current
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onContinue) {
+        val colours = MaterialTheme.colorScheme
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+        Column(
+            Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(shape)
+                .background(Brush.verticalGradient(listOf(
+                    androidx.compose.ui.graphics.lerp(colours.surface, colours.primary, .065f),
+                    colours.surface)))
+                .border(1.dp, colours.onSurface.copy(alpha = .13f), shape)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+        ) {
+            PlayIdentity()
+            Text("A new home for YouTube", style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, color = colours.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("BBM-Tube is now 1-play", color = colours.onSurface, fontWeight = FontWeight.SemiBold)
+            Text("If you’ve updated, your subscriptions, playlists and settings are still here. You can keep watching without an account.", color = colours.onSurfaceVariant)
+            Text(if (tv) "Choose the microphone in the top menu to search by voice. Open Downloads to manage saved videos."
+                else "Use the microphone above Search to find videos by voice. Tap the download bar to see your transfers.",
+                color = colours.onSurfaceVariant)
+            androidx.compose.material3.Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().focusRequester(focus)) {
+                Text("Continue", fontWeight = FontWeight.Bold)
+            }
+        }
+        if (tv) androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }
