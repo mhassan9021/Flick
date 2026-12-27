@@ -154,7 +154,9 @@ import com.streamtube.app.ui.AppActions
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
-import com.streamtube.app.ui.components.AppLogo
+import com.streamtube.app.ui.components.PlayMark
+import com.streamtube.app.ui.components.PremiumBadge
+import androidx.compose.ui.unit.sp
 import com.streamtube.app.ui.components.BackTopBar
 import com.streamtube.app.ui.components.StateMessage
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -728,7 +730,7 @@ private fun ConnectionRow(s: AppSettings) {
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("1-play", "version") { AboutHeader() },
-    PrefItem.Custom("Follow on X", "twitter xskysharma contact developer") { FollowRow(e) },
+    PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
     PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
@@ -774,15 +776,36 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
 
 /** The maker's page on X. */
 @Composable
-private fun FollowRow(e: SettingsEnv) = BaseRow(
-    "Follow on X (Twitter)", "@xskysharma", onClick = { e.actions.openUrl("https://x.com/xskysharma") },
-    leading = {
-        Box(Modifier.size(38.dp).capsule(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_x), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+private fun FollowRow(e: SettingsEnv) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color(0xFFFF514F), Color(0xFFAC002E)))), contentAlignment = Alignment.Center) {
+                Text("AS", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Designed and developed by", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Aakash Sharma", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+            }
         }
-    },
-    trailing = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (github in listOf(true, false)) {
+                val shape = RoundedCornerShape(20.dp)
+                Column(Modifier.weight(1f).clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
+                    if (github) listOf(Color(0xFFC61741), Color(0xFF351323)) else listOf(Color(0xFF23232A), Color(0xFF0D0D11))))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                        e.actions.openUrl(if (github) "https://github.com/xskysharma" else "https://x.com/xskysharma")
+                    }.padding(14.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp).align(Alignment.End), tint = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (github) "GitHub" else "X", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("@xskysharma", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF9E8EE))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun AboutHeader() {
@@ -794,7 +817,7 @@ private fun AboutHeader() {
         Spacer(Modifier.height(10.dp))
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
-        Text("Developed by Aakash Sharma", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text("Watch without an account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(8.dp))
         Text("Android • Android TV • Windows • Linux", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -1236,7 +1259,11 @@ private val CATEGORY_CARDS = listOf(
 
 /** A category's icon, stitched like the app's badge. */
 @Composable
-private fun IconTile(cat: SettingsCategory) = com.streamtube.app.ui.components.WovenIcon(com.streamtube.app.ui.components.Woven.settings(cat.key), 46.dp)
+private fun IconTile(cat: SettingsCategory) {
+    Box(Modifier.size(40.dp).capsule(CircleShape), contentAlignment = Alignment.Center) {
+        Icon(cat.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
+}
 
 @Composable
 private fun BusyBanner(text: String, modifier: Modifier) {
@@ -1279,7 +1306,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
                 items(cards, key = { it.key }) { cat ->
-                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 82.dp) {
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 74.dp) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
                 }
@@ -1337,9 +1364,16 @@ private fun AboutCard(env: SettingsEnv, picked: Boolean, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            AppLogo(premium = true, under = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlayMark(Modifier.size(52.dp))
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text("1-play", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp,
+                        letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onSurface)
+                    PremiumBadge(small = true)
+                }
+            }
             Text(
-                if (ready) com.streamtube.app.ui.screens.notices.updateLine(state) else "Version ${BuildConfig.VERSION_NAME} · About and updates",
+                if (ready) com.streamtube.app.ui.screens.notices.updateLine(state) else "Made by Aakash Sharma",
                 Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
             )
         }
