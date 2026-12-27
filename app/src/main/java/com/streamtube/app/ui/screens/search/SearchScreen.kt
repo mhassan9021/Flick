@@ -1,6 +1,19 @@
 package com.streamtube.app.ui.screens.search
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.ui.text.style.TextOverflow
+import com.streamtube.app.ui.components.faceted
+import com.streamtube.app.ui.components.pressable
+import com.streamtube.app.ui.components.VideoThumbnail
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -112,7 +125,13 @@ import kotlinx.coroutines.launch
 class SearchViewModel(private val c: AppContainer) : ViewModel() {
     val input = MutableStateFlow("")
     val suggestions: StateFlow<List<String>> = input.debounce(180).mapLatest { q ->
-        runCatching { c.youtube.suggestions(q.trim()) }.getOrDefault(emptyList())
+        if (q.isBlank()) emptyList() else try {
+            c.youtube.suggestions(q.trim()).distinct()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val history = c.library.searches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -202,11 +221,18 @@ fun SearchScreen(initial: String?) {
         vm.submit(q)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AnimatedContent(editing || submitted == null, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
+            if (showSuggestions) {
+                Suggestions(vm, field.text, onPick = { go(it) }, onFill = { field = TextFieldValue("$it ", TextRange(it.length + 1)); vm.input.value = it; focus.requestFocus() }, onDelete = { confirmDelete = it })
+            } else {
+                Results(vm)
+            }
+        }
+        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 58.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Row(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp)).background(StreamTubeTheme.extra.chip).padding(start = 16.dp, end = 4.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
@@ -220,21 +246,17 @@ fun SearchScreen(initial: String?) {
                     modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused) editing = true },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (field.text.isEmpty()) Text("Search or paste a YouTube link", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                            if (field.text.isEmpty()) Text("Videos, channels or links", maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                             inner()
                         }
                     },
                 )
                 if (field.text.isNotEmpty()) IconButton(onClick = { field = TextFieldValue(""); vm.input.value = ""; editing = true; focus.requestFocus() }) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
-                } else IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(20.dp)) }
-            }
-        }
-        AnimatedContent(editing || submitted == null, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
-            if (showSuggestions) {
-                Suggestions(vm, field.text, onPick = { go(it) }, onFill = { field = TextFieldValue("$it ", TextRange(it.length + 1)); vm.input.value = it }, onDelete = { confirmDelete = it })
-            } else {
-                Results(vm)
+                }
+                IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) {
+                    Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
@@ -254,11 +276,75 @@ fun SearchScreen(initial: String?) {
 private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> Unit, onFill: (String) -> Unit, onDelete: (String) -> Unit) {
     val suggestions by vm.suggestions.collectAsState()
     val history by vm.history.collectAsState()
-    val matchingHistory = history.map { it.query }.filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }.take(if (text.isBlank()) 20 else 4)
+    val settings = LocalSettings.current
+    val matchingHistory = if (settings.incognito) emptyList() else history.asSequence().map { it.query }
+        .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
+        .distinct().take(if (text.isBlank()) 20 else 4).toList()
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
+      LazyColumn(Modifier.widthIn(max = 636.dp).fillMaxWidth().clip(shape)
+          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)).faceted(shape),
+          contentPadding = PaddingValues(vertical = 10.dp)) {
+        if (text.isBlank()) {
+            item("shortcuts") { SearchStart(vm) }
+            if (matchingHistory.isNotEmpty()) item("recent") { SearchHeading("Recent searches") }
+        } else if (matchingHistory.isEmpty() && rest.isEmpty()) {
+            item("submit") { SuggestionRow(Icons.Outlined.Search, text.trim(), text, { onPick(text) }, { onFill(text.trim()) }, null) }
+        }
         items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
         if (text.isNotBlank()) items(rest, key = { "s$it" }) { q -> SuggestionRow(Icons.Outlined.Search, q, text, { onPick(q) }, { onFill(q) }, null) }
+      }
+    }
+}
+
+@Composable
+private fun SearchHeading(label: String) {
+    Text(label, Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface)
+}
+
+@Composable
+private fun SearchStart(vm: SearchViewModel) {
+    val actions = LocalActions.current
+    val settings = LocalSettings.current
+    val container = LocalContainer.current
+    val colours = MaterialTheme.colorScheme
+    if (!settings.incognito && settings.resumePlayback) {
+        val videos by container.library.unfinished.collectAsState(emptyList())
+        val allowed by vm.contentFilter.collectAsState()
+        val progress by vm.progress.collectAsState()
+        val visible = remember(videos, allowed) { allowed?.apply(videos)?.take(8).orEmpty() }
+        if (visible.isNotEmpty()) {
+            SearchHeading("Continue watching")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(visible, key = { it.id }) { v ->
+                    Column(Modifier.width(148.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
+                        VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress[v.id] ?: 0f)
+                        Text(v.title, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.labelLarge,
+                            color = colours.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+    SearchHeading("Go to")
+    val shortcuts = listOf(
+        Triple(Icons.Outlined.Download, "Downloads", { actions.openDownloads() }),
+        Triple(Icons.Outlined.History, "History", { actions.openHistory() }),
+        Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
+        Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),
+    )
+    LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(shortcuts) { (icon, label, open) ->
+            Column(Modifier.pressable(onClick = open, corner = 18.dp).padding(horizontal = 7.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(46.dp).clip(CircleShape).background(colours.surface).faceted(CircleShape),
+                    contentAlignment = Alignment.Center) { Icon(icon, null, tint = colours.onSurface) }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colours.onSurface)
+            }
+        }
     }
 }
 
