@@ -29,7 +29,7 @@ done
 mkdir -p "$root/usr/share/man/man1"
 gzip -9n < "$here/flick.1" > "$root/usr/share/man/man1/flick.1.gz"
 doc="$root/usr/share/doc/flick"
-install -Dm644 "$top/LICENSE" "$doc/copyright"
+install -Dm644 "$top/../LICENSE" "$doc/copyright"
 printf 'flick (%s) stable; urgency=medium\n\n  * See https://github.com/mhassan9021/Flick/releases\n\n -- Flick <noreply@github.com>  %s\n' "$version" "$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" | gzip -9n > "$doc/changelog.gz"
 
 engine="libmpv2 | libmpv1"

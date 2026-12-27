@@ -1,3 +1,7 @@
+Flick itself is free software under the GNU General Public License, version 3:
+the full text is LICENSE.txt, and the complete source is
+https://github.com/mhassan9021/Flick
+
 Flick for Windows carries these separate programs, unchanged:
 
 libmpv-2.dll    mpv and FFmpeg, GNU General Public License version 2 or later.

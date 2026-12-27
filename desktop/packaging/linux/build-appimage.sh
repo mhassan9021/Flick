@@ -21,7 +21,8 @@ for icon in "$top"/assets/icons/*.png; do
     n="$(basename "$icon" .png)"
     install -Dm644 "$icon" "$app/usr/share/icons/hicolor/${n}x${n}/apps/flick.png"
 done
-install -Dm644 "$top/LICENSE" "$app/usr/share/doc/flick/LICENSE"
+install -Dm644 "$top/../LICENSE" "$app/usr/share/doc/flick/LICENSE"
+install -Dm644 "$top/LICENSE" "$app/usr/share/doc/flick/LICENSE-StreamTube-MIT"
 cp -r "$engine/licences" "$app/usr/share/doc/flick/"
 
 export LD_LIBRARY_PATH="$engine/lib" APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64

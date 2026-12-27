@@ -70,7 +70,8 @@ jobs:
           mkdir -p "app/Flick"
           cp desktop/target/${{ matrix.target }}/release/flick.exe engine/libmpv-2.dll app/Flick/
           cp -r engine/vulkan app/Flick/
-          cp desktop/LICENSE app/Flick/LICENSE.txt
+          cp LICENSE app/Flick/LICENSE.txt
+          cp desktop/LICENSE app/Flick/LICENSE-StreamTube-MIT.txt
           cp desktop/packaging/windows/licences.txt app/Flick/
           # tells the updater that this copy was unpacked, not installed
           touch app/Flick/flick.portable
