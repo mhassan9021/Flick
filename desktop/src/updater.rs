@@ -291,7 +291,7 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
             Ok((None, _)) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
-                    toast(cx, tf!("BBM-Tube {0} is the latest version", current_version()));
+                    toast(cx, tf!("1-play {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {
@@ -662,7 +662,7 @@ fn fetch_failed(e: &anyhow::Error) -> &'static str {
     if io(&[StorageFull]) {
         t("There isn't enough free space for the update. Free some, then try again")
     } else if io(&[PermissionDenied, ReadOnlyFilesystem]) {
-        t("BBM-Tube can't write to its own folder. Check its permissions, then try again")
+        t("1-play can't write to its own folder. Check its permissions, then try again")
     } else if said.contains("gave no checksum") {
         t("GitHub gave no checksum for the update, so it wasn't taken. Get it from the releases page")
     } else if said.contains("checksum") {

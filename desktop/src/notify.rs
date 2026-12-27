@@ -363,7 +363,7 @@ pub fn update(tag: &str, ready: bool, cx: &mut App) {
     let n = Notice {
         key: format!("u:{tag}"),
         kind: Kind::Update,
-        title: format!("BBM-Tube {}", tag.trim_start_matches(['v', 'V'])),
+        title: format!("1-play {}", tag.trim_start_matches(['v', 'V'])),
         text: if ready { "ready" } else { "available" }.into(),
         image: String::new(),
         target: tag.to_string(),
@@ -444,7 +444,7 @@ fn show(title: &str, body: &str, link: String, sound: bool, cx: &mut App) {
 /// The "Send a test" button: shown whatever the hour.
 pub fn test(cx: &mut App) {
     let sound = store::settings_snapshot().notify_sound;
-    show(t("Notifications work"), t("This is how BBM-Tube tells you about new videos, downloads and updates."), LINK.to_string(), sound, cx);
+    show(t("Notifications work"), t("This is how 1-play tells you about new videos, downloads and updates."), LINK.to_string(), sound, cx);
 }
 
 fn announce(news: Vec<Notice>, cx: &mut App) {
@@ -478,7 +478,7 @@ fn announce(news: Vec<Notice>, cx: &mut App) {
 }
 
 pub fn init(cx: &mut App) {
-    cx.set_app_identity(APP_ID, "BBM-Tube");
+    cx.set_app_identity(APP_ID, "1-play");
     crate::feed::load_newest();
     {
         let conn = store::db().lock();

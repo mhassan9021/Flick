@@ -77,7 +77,7 @@ impl Root {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn identity(&self) -> &str {
-        "BBM-Tube"
+        "1-play"
     }
 
     /// packaging/linux/bbm-tube.desktop; the widgets take the app's icon from it.
@@ -156,7 +156,7 @@ impl Player {
     }
 
     fn open_uri(&self, _uri: &str) -> fdo::Result<()> {
-        Err(fdo::Error::NotSupported("BBM-Tube doesn't open URIs over MPRIS".into()))
+        Err(fdo::Error::NotSupported("1-play doesn't open URIs over MPRIS".into()))
     }
 
     #[zbus(signal)]

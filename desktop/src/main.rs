@@ -165,7 +165,7 @@ fn main() {
                 window_bounds: Some(window_bounds),
                 display_id,
                 titlebar: Some(TitlebarOptions {
-                    title: Some("BBM-Tube".into()),
+                    title: Some("1-play".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),
