@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-const REPO: &str = "xskysharma/bbm-tube";
-pub const RELEASES_PAGE: &str = "https://github.com/xskysharma/bbm-tube/releases";
+const REPO: &str = "xskysharma/1-play";
+pub const RELEASES_PAGE: &str = "https://github.com/xskysharma/1-play/releases";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Release {
@@ -126,7 +126,7 @@ impl Install {
 
     fn wants(self, name: &str) -> bool {
         let n = name.to_ascii_lowercase();
-        n.starts_with("bbm-tube") && match self {
+        (n.starts_with("1-play-") || n.starts_with("1-play_") || n.starts_with("bbm-tube")) && match self {
             Install::Windows => n.ends_with(".exe") && n.contains("setup"),
             Install::Deb => n.ends_with("amd64.deb"),
             Install::AppImage => n.ends_with("x86_64.appimage"),
@@ -1053,7 +1053,7 @@ mod tests {
     /// A begun update as the app leaves it behind when it is closed.
     fn begun(name: &str) -> (PathBuf, Vec<u8>, Release) {
         let (dir, body, mut a) = file(name);
-        a.name = "bbm-tube_9.0.0_amd64.deb".into();
+        a.name = "1-play_9.0.0_amd64.deb".into();
         a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/{}", a.name);
         let rel = Release { tag: "v9.0.0".into(), name: "BBM-Tube 9.0.0".into(), notes: "- One".into(), page: String::new(), prerelease: false, asset: Some(a) };
         save_job(&dir, &rel).unwrap();
