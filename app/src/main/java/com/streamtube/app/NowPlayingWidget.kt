@@ -111,7 +111,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                 if (back != null && Build.VERSION.SDK_INT >= 31) setImageViewBitmap(R.id.widget_backdrop, back) else setImageViewResource(R.id.widget_backdrop, android.R.color.transparent)
                 setOnClickPendingIntent(android.R.id.background, open(context))
                 setContentDescription(R.id.widget_toggle, when {
-                    shown == null -> "Open BBM-Tube"
+                    shown == null -> "Open 1-play"
                     shown.playing -> "Pause"
                     else -> "Play"
                 })
@@ -119,7 +119,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_toggle, if (shown == null) open(context) else command(context, "toggle"))
                 if (small) return@apply
                 setTextViewText(R.id.widget_title, when { shown == null -> context.getString(R.string.widget_idle); hidden -> context.getString(R.string.widget_private); else -> shown.title })
-                setTextViewText(R.id.widget_channel, when { shown == null -> context.getString(R.string.widget_idle_hint); hidden -> "BBM-Tube"; else -> shown.channel })
+                setTextViewText(R.id.widget_channel, when { shown == null -> context.getString(R.string.widget_idle_hint); hidden -> "1-play"; else -> shown.channel })
                 if (!large) { if (round != null) setImageViewBitmap(R.id.widget_cover, round) else setImageViewResource(R.id.widget_cover, R.drawable.ic_logo_badge) }
                 setViewVisibility(R.id.widget_next, if (shown == null) android.view.View.GONE else android.view.View.VISIBLE)
                 if (large) setViewVisibility(R.id.widget_previous, if (shown == null) android.view.View.GONE else android.view.View.VISIBLE)
