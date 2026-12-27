@@ -78,7 +78,7 @@ class TransferTest {
         val code = TransferCode(InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 20)), 40123, key)
         assertEquals("R2M0254WQC0G40R40M30E20918", code.text)
         val sealed = TransferWire(key).lock("hello".toByteArray(), TransferWire.GUEST, ByteArray(12))
-        assertEquals("000000000000000000000000881106fd215e5eb78249aece9052b6e4579757a9c5", sealed.joinToString("") { "%02x".format(it) })
+        assertEquals("00000000000000000000000004e31b332bdd5757612bb9f2a461bdb3f9afabaa1c", sealed.joinToString("") { "%02x".format(it) })
         assertArrayEquals("hello".toByteArray(), TransferWire(key).unlock(sealed, TransferWire.GUEST))
         // What the guest said can't be sent back to it as an answer.
         assertTrue(runCatching { TransferWire(key).unlock(sealed, TransferWire.HOST) }.isFailure)

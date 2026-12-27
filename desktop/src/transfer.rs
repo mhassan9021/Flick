@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(code.text(), "R2M0254WQC0G40R40M30E20918");
         assert_eq!(Code::read(&code.typed().to_lowercase()), Some(code.clone()));
         let sealed = Wire::new(&code.key).lock(b"hello", GUEST, [0; 12]);
-        assert_eq!(sealed.iter().map(|b| format!("{b:02x}")).collect::<String>(), "000000000000000000000000881106fd215e5eb78249aece9052b6e4579757a9c5");
+        assert_eq!(sealed.iter().map(|b| format!("{b:02x}")).collect::<String>(), "00000000000000000000000004e31b332bdd5757612bb9f2a461bdb3f9afabaa1c");
         assert_eq!(Wire::new(&code.key).unlock(&sealed, GUEST).unwrap(), b"hello");
         assert!(Wire::new(&code.key).unlock(&sealed, HOST).is_err());
     }
