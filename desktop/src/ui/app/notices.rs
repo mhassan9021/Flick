@@ -202,7 +202,7 @@ impl AppView {
                 _ if !store::settings_snapshot().notify => ("Notifications are off", "Turn them on in Settings to hear about new videos, downloads and updates."),
                 None | Some(Kind::Video) => ("You're all caught up", "New videos from the channels you follow appear here."),
                 Some(Kind::Download) => ("You're all caught up", "Finished downloads appear here."),
-                Some(Kind::Update) => ("You're all caught up", "New versions of BBM-Tube appear here."),
+                Some(Kind::Update) => ("You're all caught up", "New versions of 1-play appear here."),
             };
             list = list.child(
                 div()
