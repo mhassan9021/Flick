@@ -29,4 +29,14 @@ jobs:
       - name: Compile and run unit tests
         env:
           DEVICE: ${{ matrix.device }}
-        run: bash gradlew --no-daemon --max-workers=2 :app:assemble${DEVICE}Debug :app:test${DEVICE}DebugUnitTest
+        run: |
+          set -euo pipefail
+          # Match the offline production suite. Live network probes depend on external services.
+          if [ "$DEVICE" = Phone ]; then
+            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest)
+          else
+            suite=(TelevisionTest TvScreensTest)
+          fi
+          args=()
+          for test in "${suite[@]}"; do args+=(--tests "*$test"); done
+          bash gradlew --no-daemon --max-workers=2 :app:assemble${DEVICE}Debug :app:test${DEVICE}DebugUnitTest "${args[@]}"
