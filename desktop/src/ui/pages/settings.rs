@@ -231,7 +231,7 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     }
     if id == "app-language" {
         crate::i18n::apply_component_locale();
-        window.set_window_title(&format!("{} - BBM-Tube", t("Settings")));
+        window.set_window_title(&format!("{} - 1-play", t("Settings")));
     } else {
         apply_theme(Some(window), cx);
         crate::player::controller::apply_settings(cx);
@@ -676,20 +676,20 @@ impl SettingsPage {
                     div()
                         .text_sm()
                         .text_color(p.text)
-                        .child(t("These are built into BBM-Tube, so they work without YouTube Premium and without signing in.")),
+                        .child(t("These are built into 1-play, so they work without YouTube Premium and without signing in.")),
                 )
         });
         card(cx)
             .children(note)
-            .child(row("Background play", "Keep playing when the window is minimized (off: pause, resume on restore)", switch("bgp", s.background_play, |s, v| s.background_play = v, cx), cx))
+            .child(row("Background play", "Keep playing when the window is minimised (off: pause, resume on restore)", switch("bgp", s.background_play, |s, v| s.background_play = v, cx), cx))
             .child(row(
                 "Independent tab playback",
-                "Play up to three tabs at once. Restart BBM-Tube to apply.",
+                "Play up to three tabs at once. Restart 1-play to apply.",
                 switch("independent-tab-playback", s.independent_tab_playback, |s, v| s.independent_tab_playback = v, cx),
                 cx,
             ))
             .child(row(
-                "Minimize to miniplayer / Picture-in-Picture when closing a video",
+                "Minimise to miniplayer / Picture-in-Picture when closing a video",
                 "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.",
                 switch("miniplayer-on-leave", s.miniplayer_on_leave, |s, v| s.miniplayer_on_leave = v, cx),
                 cx,
@@ -726,7 +726,7 @@ impl SettingsPage {
             .child(row("Open Shorts in the regular player", "", switch("shp", s.shorts_in_player, |s, v| s.shorts_in_player = v, cx), cx))
             .child(row(
                 "YouTube-style Shorts layout",
-                "Place channel info outside the video (like YouTube) with customizable controls",
+                "Place channel info outside the video (like YouTube) with customisable controls",
                 switch("shyt", s.shorts_yt_layout, |s, v| s.shorts_yt_layout = v, cx),
                 cx,
             ))
@@ -828,7 +828,7 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
-            .child(row("Glass theme", "See-through cards over a soft gradient in the accent color", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
+            .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
                 "Glass look",
                 "How much light shows through. Text stays readable with all three",
@@ -837,7 +837,7 @@ impl SettingsPage {
             )))
             .child(row("Focus mode", "Hides counts, badges and the dot on the bell until you turn it off", switch("focus-mode", s.focus_mode, |s, v| s.focus_mode = v, cx), cx))
             .child(row("Reduce motion", "Shows changes at once instead of gliding. On as well when the system asks for it", switch("reduce-motion", s.reduce_motion, |s, v| s.reduce_motion = v, cx), cx))
-            .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
+            .child(row("Accent colour", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
                 "Cast over LAN",
@@ -895,19 +895,19 @@ impl SettingsPage {
             ))
             .child(row(
                 "Open YouTube links here",
-                "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.",
+                "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open 1-play.",
                 pill("link-paste", Some("clipboard"), "Paste link", cx).on_click(|_, window, cx| window.defer(cx, crate::ui::app::paste_link)),
                 cx,
             ))
             .when(cfg!(windows), |card| card.child(row(
-                "Minimize to tray",
-                "Keep BBM-Tube open in the Windows notification area when you minimize or close it",
+                "Minimise to tray",
+                "Keep 1-play open in the Windows notification area when you minimise or close it",
                 switch("minimize-to-tray", s.minimize_to_tray, |s, v| s.minimize_to_tray = v, cx),
                 cx,
             )))
             .when(cfg!(windows), |card| card.child(row(
                 "Start with Windows",
-                "Open BBM-Tube in the notification area when you sign in to Windows",
+                "Open 1-play in the notification area when you sign in to Windows",
                 switch("autostart", s.start_with_windows, |s, v| s.start_with_windows = v, cx),
                 cx,
             )))
@@ -957,7 +957,7 @@ impl SettingsPage {
             ))
             .child(row(
                 "Automatic picture-in-picture",
-                "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
+                "Open picture-in-picture when you minimise the window while a video plays, and close it when you bring the window back",
                 switch("auto-pip", s.auto_pip, |s, v| s.auto_pip = v, cx),
                 cx,
             ))
@@ -1040,11 +1040,11 @@ impl SettingsPage {
                 self.choice("capfont", &CAPTION_FONTS.iter().map(|&(v, l)| (v.to_string(), l)).collect::<Vec<_>>(), s.caption_font.clone(), |s, v| s.caption_font = v, cx),
                 cx,
             ))
-            .child(row("Caption color", "", self.choice("capcolor", CAPTION_COLORS, s.caption_color, |s, v| s.caption_color = v, cx), cx))
+            .child(row("Caption colour", "", self.choice("capcolor", CAPTION_COLORS, s.caption_color, |s, v| s.caption_color = v, cx), cx))
             .child(row("Caption opacity", "", self.choice("capop", OPACITIES, s.caption_opacity, |s, v| s.caption_opacity = v, cx), cx))
             .child(row("Caption background", "", switch("capbg", s.caption_background, |s, v| s.caption_background = v, cx), cx))
             .when(s.caption_background, |d| {
-                d.child(row("Background color", "", self.choice("capbgc", CAPTION_COLORS, s.caption_bg_color, |s, v| s.caption_bg_color = v, cx), cx))
+                d.child(row("Background colour", "", self.choice("capbgc", CAPTION_COLORS, s.caption_bg_color, |s, v| s.caption_bg_color = v, cx), cx))
                     .child(row("Background opacity", "", self.choice("capbgo", OPACITIES, s.caption_bg_opacity, |s, v| s.caption_bg_opacity = v, cx), cx))
             })
             .when(!s.caption_background, |d| {
@@ -1404,7 +1404,7 @@ impl SettingsPage {
         card(cx)
             .child(row(
                 "Playback client",
-                "Which YouTube app BBM-Tube presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
+                "Which YouTube app 1-play presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
                 self.choice(
                     "sb2",
                     &[
@@ -1441,7 +1441,7 @@ impl SettingsPage {
                 "yt-dlp path",
                 &match &self.ytdlp_version {
                     Some(v) => tf!("Detected yt-dlp {0}", v),
-                    None => "yt-dlp not found — install it for downloads in all qualities and the fallback extractor".into(),
+                    None => "Install yt-dlp for more download qualities and an alternative way to open videos".into(),
                 },
                 text_field(&self.input("ytdlp"), 320., cx),
                 cx,
@@ -1487,7 +1487,7 @@ impl SettingsPage {
                 "yt-dlp",
                 &match &self.ytdlp_version {
                     Some(v) => tf!("Installed ({0}). Downloads in every quality, with SponsorBlock chapters", v),
-                    None => "Needed for downloads above 360p. BBM-Tube can fetch it for you".into(),
+                    None => "Needed for downloads above 360p. 1-play can fetch it for you".into(),
                 },
                 if let Some(f) = crate::downloads::ytdlp_fetch() {
                     fetch_progress("ytdlp-prog", f, cx)
@@ -1504,7 +1504,7 @@ impl SettingsPage {
                 "FFmpeg",
                 match self.ffmpeg_found {
                     Some(true) => "Installed. Joins the video and audio of downloads above 360p",
-                    Some(false) => "Needed to join video and audio above 360p. BBM-Tube can fetch it for you",
+                    Some(false) => "Needed to join video and audio above 360p. 1-play can fetch it for you",
                     None => "",
                 },
                 if let Some(f) = crate::downloads::ffmpeg_fetch() {
@@ -1559,7 +1559,7 @@ impl SettingsPage {
                 card(cx)
                     .child(row(
                         "Import",
-                        "A backup from BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
+                        "A backup from 1-play or BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
                         import_button("imp", cx),
                         cx,
                     ))
@@ -1594,7 +1594,7 @@ impl SettingsPage {
                 toast(cx, t("Sent. If nothing appears, check the system's notification settings and Do not disturb"));
             }), cx))
             .when(cfg!(windows), |d| {
-                d.child(row("Windows notification settings", "If nothing appears, allow BBM-Tube there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
+                d.child(row("Windows notification settings", "If nothing appears, allow 1-play there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
                     if open::that("ms-settings:notifications").is_err() {
                         toast(cx, t("Windows settings could not be opened"));
                     }
@@ -1614,9 +1614,9 @@ impl SettingsPage {
                     .when(s.notify_videos, |d| {
                         let every = self.choice("nt-every", &[(2u32, "As fast as possible (every 2 minutes)"), (5, "Every 5 minutes"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
                         let note = if cfg!(windows) {
-                            "While BBM-Tube is running, also in the notification area. Nothing is checked once it is fully closed: turn on Minimize to tray and Start with Windows under General to keep it going. Many channels take a little longer, and it pauses while you are incognito."
+                            "While 1-play is running, also in the notification area. Nothing is checked once it is fully closed: turn on Minimise to tray and Start with Windows under General to keep it going. Many channels take a little longer, and it pauses while you are incognito."
                         } else {
-                            "While BBM-Tube is running, also when it is minimized. Nothing is checked once it is closed. Many channels take a little longer, and it pauses while you are incognito."
+                            "While 1-play is running, also when it is minimised. Nothing is checked once it is closed. Many channels take a little longer, and it pauses while you are incognito."
                         };
                         d.child(row("Look for new videos", note, every, cx))
                     })
@@ -1640,7 +1640,15 @@ impl SettingsPage {
         let s = store::settings_snapshot();
         let mpv = crate::player::mpv::available();
         card(cx)
-            .child(row("BBM-Tube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(div().flex().flex_col().items_center().gap_2().p_4()
+                .child(crate::ui::logo(px(72.)))
+                .child(crate::ui::wordmark(cx).text_2xl())
+                .child(crate::ui::premium_badge(cx))
+                .child(div().text_sm().text_color(pal(cx).text2).child(tf!("Version {0}", env!("CARGO_PKG_VERSION")))))
+            .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
+                pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
+                    window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
+                }), cx))
             .child(if matches_settings_search(&[t("Follow on X (Twitter)"), "@xskysharma"]) {
                 let p = pal(cx);
                 div()
@@ -1666,7 +1674,7 @@ impl SettingsPage {
                 // observer re-rendering this redrew the window on every frame
                 let status = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()).unwrap_or(Status::Idle);
                 let text = match &status {
-                    Status::Idle => t("Updates come from the BBM-Tube page on GitHub").to_string(),
+                    Status::Idle => t("Updates come from the BBM-Tube repository on GitHub").to_string(),
                     Status::Checking => t("Checking…").to_string(),
                     Status::UpToDate => t("You have the latest version").to_string(),
                     Status::Available(r) => tf!("{0} is available", r.name),
@@ -1682,7 +1690,7 @@ impl SettingsPage {
                 row("Updates", &text, btn, cx)
             })
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
-            .child(row("Download updates in the background", "A new version comes by itself, also after BBM-Tube is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
+            .child(row("Download updates in the background", "A new version comes by itself, also after 1-play is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
             .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
