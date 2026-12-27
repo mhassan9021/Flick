@@ -11,7 +11,7 @@ One project builds two apps, which can be installed next to each other:
 | Phones, foldables and tablets | `./gradlew :app:assemblePhoneDebug` | `./gradlew -PunsignedForOfflineSigning :app:assemblePhoneRelease` | `app.flick.player` |
 | Android TV and Google TV | `./gradlew :app:assembleTvDebug` | `./gradlew -PunsignedForOfflineSigning :app:assembleTvRelease` | `app.flick.tv` |
 
-Release builds come out unsigned. Sign them offline with `apksigner` and check the certificate. Never commit a signing key or its password.
+Release builds come out unsigned, because the build never sees a signing key. The APKs published in Releases are signed separately with Flick's own key; their certificate fingerprint is in [README.md](README.md). If you sign your own build with a different key, Android will treat it as a different app: it cannot update an official Flick, and an official Flick cannot update it. Sign them offline with `apksigner` and check the certificate. Never commit a signing key or its password.
 
 Tests: `./gradlew :app:testPhoneDebugUnitTest :app:testTvDebugUnitTest`. The ones whose names start with `Live` talk to YouTube and need a connection that it doesn't block.
 

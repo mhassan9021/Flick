@@ -37,25 +37,38 @@ The build has no paid publisher certificate, so Windows shows an unknown-publish
 
 ### Android and Android TV
 
-The two APKs are built by this repository's own workflow and come out **unsigned**. Sign them with your own key before installing:
+Both APKs in [Releases](../../releases) are **already signed** with Flick's own key. Install them as they are: there is nothing to sign and nothing to unpack.
+
+Every published Flick APK carries this certificate:
 
 ```
-apksigner sign --ks your.keystore --out Flick-phone.apk app-phone-release-unsigned.apk
-apksigner sign --ks your.keystore --out Flick-tv.apk app-tv-release-unsigned.apk
+SHA-256  73:AD:45:1D:B3:E2:C5:62:2C:00:D7:13:4C:F6:A7:B9:18:FE:7B:3B:35:0E:F6:2C:81:65:8E:45:F5:89:B2:F0
 ```
 
-Keep that key. Android refuses an update that is signed with a different one.
+To check a file you downloaded, run `apksigner verify --print-certs` on it and compare. The same key signs every version, which is what lets a new version update an old one in place.
 
 - Phones, foldables and tablets: package `app.flick.player`, Android 8.0 or later
 - Android TV and Google TV: package `app.flick.tv`, Android 8.0 or later
 
+Android asks you to allow installs from the app you open the file with the first time.
+
 ### Linux
 
-Not built yet. `desktop/packaging/linux` holds the packaging scripts.
+No Linux build is published yet. `desktop/packaging/linux` holds the packaging scripts, and the repository's Linux workflow builds them.
 
 ## Build it yourself
 
 [BUILD.md](BUILD.md) has the toolchains and the commands for both the desktop app and the Android apps.
+
+### Signing an APK you built yourself
+
+A build from source produces an unsigned APK. Sign it with a key of your own if you want to install it:
+
+```
+apksigner sign --ks your.keystore --out Flick-phone.apk app-phone-release-unsigned.apk
+```
+
+Keep that key. Android refuses an update signed with a different key from the installed app, so a self-built APK signed with your own key can be installed beside the official Flick but can never update it, and the official Flick can never update it either. For a normal install, use the signed APK from Releases.
 
 ## Reporting a problem
 
