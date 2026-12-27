@@ -579,6 +579,7 @@ fn menu_belongs_to(window: &Window, cx: &App) -> bool {
 }
 
 pub enum Dialog {
+    Welcome,
     SignIn,
     /// signing in to youtube.com in a browser, so watches reach the account
     WebSignIn,
@@ -1866,7 +1867,7 @@ impl AppView {
         cx.set_global(OpenMenu::default());
         crate::downloads::load_history(cx);
         cx.set_global(crate::ui::cards::Watched(store::progress_map()));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search or paste a YouTube link")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a video or channel, or paste a link")));
         let dialog_input = cx.new(|cx| InputState::new(window, cx));
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this: &mut Self, state, ev: &InputEvent, window, cx| match ev {
@@ -2029,6 +2030,8 @@ impl AppView {
         // a YouTube link passed on the command line opens directly
         let arg = std::env::args().nth(1).unwrap_or_default();
         let arg_route = route_from_link(&arg);
+        // Let external links play immediately. A normal launch will still show the introduction.
+        let welcome = !cfg!(test) && arg.is_empty() && store::kv_get("oneplay_welcome_v3").is_none();
         if arg_route.is_none() {
             // the name of a channel has to be looked up first
             window.defer(cx, move |window, cx| {
@@ -2129,7 +2132,7 @@ impl AppView {
             images,
             sidebar_cache: None,
             last_bounds_save: std::time::Instant::now(),
-            dialog: None,
+            dialog: welcome.then_some(Dialog::Welcome),
             yt_playlists: None,
             yt_playlist_session: None,
             favorite_membership: None,
@@ -2417,7 +2420,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in BBM-Tube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
+                                .child(t("Videos you watch in 1-play then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
                         )
                         .child(
                             div()
@@ -2704,7 +2707,7 @@ impl AppView {
         self.forward.clear();
         // a new page starts a new run of background tabs
         self.bg_opened = (0, 0);
-        window.set_window_title(&format!("{} - BBM-Tube", self.route.title()));
+        window.set_window_title(&format!("{} - 1-play", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -2833,7 +2836,7 @@ impl AppView {
             let new_route = self.route.clone();
             self.stop_on_leave(&old_route, &new_route, cx);
         }
-        window.set_window_title(&format!("{} - BBM-Tube", self.route.title()));
+        window.set_window_title(&format!("{} - 1-play", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -3161,7 +3164,7 @@ impl AppView {
                     self.page = build_page(&self.route.clone(), window, cx);
                 }
             }
-            window.set_window_title(&format!("{} - BBM-Tube", self.route.title()));
+            window.set_window_title(&format!("{} - 1-play", self.route.title()));
             cx.notify();
         }
     }
@@ -3189,13 +3192,13 @@ impl AppView {
                     self.page = build_page(&self.route.clone(), window, cx);
                 }
             }
-            window.set_window_title(&format!("{} - BBM-Tube", self.route.title()));
+            window.set_window_title(&format!("{} - 1-play", self.route.title()));
             cx.notify();
         }
     }
 
     fn search_capacity(&self, window: &Window, cx: &App) -> usize {
-        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 205. } else { 145. };
+        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 238. } else { 145. };
         (available / (f32::from(window.rem_size()) * 2.75)).max(1.) as usize
     }
 
@@ -3306,7 +3309,7 @@ impl AppView {
     fn connect_transfer(&mut self, cx: &mut Context<Self>) {
         use crate::transfer::{Code, Guest, Phase};
         let Some(code) = Code::read(&self.dialog_input.read(cx).value()) else {
-            self.transfer.phase = Phase::Failed(t("That isn't a BBM-Tube code. It has 26 letters and numbers, under the QR code on the other device.").into());
+            self.transfer.phase = Phase::Failed(t("That isn't a 1-play code. It has 26 letters and numbers, under the QR code on the other device.").into());
             cx.notify();
             return;
         };
@@ -3458,7 +3461,7 @@ impl AppView {
                     Some(Event::Received(name, n)) => (true, tf!("Added {0} from {1}", channels_text(*n), name)),
                     Some(Event::Given(name, n)) => (true, tf!("{0} now has {1} from here", name, channels_text(*n))),
                 };
-                side.child(step(1, "Open BBM-Tube on your phone, on the same Wi-Fi."))
+                side.child(step(1, "Open 1-play on your phone, on the same Wi-Fi."))
                     .child(step(2, "Press the QR button at the top and point the camera here."))
                     .child(step(3, "Choose on the phone which way the channels go."))
                     .when(self.transfer.host.is_some(), |d| {
@@ -3512,7 +3515,7 @@ impl AppView {
                     .child(div().text_sm().text_color(p.text2).child(t("Or keep them in a file:")))
                     .child(crate::ui::pages::settings::export_button("transfer-save", "subscriptions.json", crate::ui::pages::settings::ExportKind::Subs, cx))
                     .child(crate::ui::pages::settings::import_button("transfer-import", cx)))
-                .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow BBM-Tube on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
+                .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow 1-play on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
         });
 
         div().id("transfer-body").min_h_0().flex().flex_col().gap_5().p_6().overflow_y_scroll()
@@ -4093,6 +4096,12 @@ impl AppView {
         let dialog_focused = self.dialog_input.read(cx).focus_handle(cx).is_focused(window);
         let k = shortcut_key(&ev.keystroke.key);
         let m = &ev.keystroke.modifiers;
+        if matches!(self.dialog, Some(Dialog::Welcome)) {
+            if matches!(k, "enter" | "escape" | "space") {
+                self.dismiss_dialog(cx);
+            }
+            return;
+        }
         if k == "f5" || (m.control && k == "r" && !search_focused && !dialog_focused) {
             self.refresh(window, cx);
             return;
@@ -4410,7 +4419,7 @@ impl AppView {
     // ───── chrome ─────
 
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        localize_placeholder(&self.search, "Search or paste a YouTube link", window, cx);
+        localize_placeholder(&self.search, "Find a video or channel, or paste a link", window, cx);
         let p = pal(cx);
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
@@ -4529,13 +4538,15 @@ impl AppView {
                             .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
                                 .border_b_1().border_color(p.border)
                                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                                    .child(if empty_query { t("Search") } else { t("Suggestions") }))
+                                    .child(if empty_query { t("Go to") } else { t("Suggestions") }))
                                 .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
                             .when(empty_query, |d| d.child(
                                 div().flex().gap_2().px_3().py_2().children(
                                     [("quick-history", "history", "History", Route::History),
-                                     ("quick-downloads", "download", "Downloads", Route::Downloads)]
-                                    .into_iter().map(|(id, glyph, title, route)| {
+                                     ("quick-downloads", "download", "Downloads", Route::Downloads),
+                                     ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
+                                     ("quick-library", "list-video", "Playlists", Route::Library)]
+                                    .into_iter().take(if roomy { 4 } else { 2 }).map(|(id, glyph, title, route)| {
                                         div().id(id).flex().items_center().flex_1().min_w_0().gap_2().rounded(px(14.))
                                             .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
                                             .hover(move |h| h.bg(p.hover))
@@ -4549,6 +4560,9 @@ impl AppView {
                                     })
                                 )
                             ))
+                            .when(empty_query && !hist.is_empty(), |d| d.child(
+                                div().px_4().py_1().text_xs().font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.text2).child(t("Recent searches"))))
                                     .children(suggestions.into_iter().enumerate().map(|(i, s)| {
                                         let is_hist = hist.contains(&s);
                                         let s2 = s.clone();
@@ -5415,7 +5429,7 @@ impl AppView {
         let changes = crate::updater::changes(&rel.notes);
         let has_installer = crate::updater::Install::current().updates_itself() && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
-        let version = rel.name.trim_start_matches("BBM-Tube").trim().trim_start_matches('v').to_string();
+        let version = rel.name.trim_start_matches("BBM-Tube").trim_start_matches("1-play").trim_start_matches("1-Play").trim().trim_start_matches('v').to_string();
         // the badge in its light, the way from one version to the next
         let hero = div()
             .flex_none()
@@ -5443,7 +5457,7 @@ impl AppView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("BBM-Tube {version}")))
+                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("1-play {version}")))
                     .child(
                         div().flex().items_baseline().gap_2()
                             .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child("Aakash Sharma"))
@@ -5509,7 +5523,7 @@ impl AppView {
                                 .bg(p.sheen()),
                         ),
                     )
-                    .child(div().text_xs().text_color(p.text2).child(if installing { t("BBM-Tube restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
+                    .child(div().text_xs().text_color(p.text2).child(if installing { t("1-play restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
             );
             if !installing {
                 body = body.child(
@@ -5713,13 +5727,38 @@ impl AppView {
             .into_any_element()
     }
 
+    fn dismiss_dialog(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.dialog.take(), Some(Dialog::Welcome)) {
+            store::kv_set_later("oneplay_welcome_v3", "seen".to_string());
+        }
+        cx.notify();
+    }
+
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
         let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice | Dialog::Spare | Dialog::Transfer);
         let wide = matches!(d, Dialog::Transfer);
-        let asks = matches!(d, Dialog::Download(_));
+        let asks = matches!(d, Dialog::Download(_) | Dialog::Welcome);
         let body: AnyElement = match d {
+            Dialog::Welcome => div()
+                .flex().flex_col().gap_4()
+                .child(div().flex().flex_col().items_center().gap_2().p_4().rounded(px(22.))
+                    .bg(rgb(if p.dark { 0x191f2a } else { 0xecf2f8 }))
+                    .child(crate::ui::logo(px(64.)))
+                    .child(crate::ui::wordmark(cx).text_2xl())
+                    .child(crate::ui::premium_badge(cx))
+                    .child(div().text_center().text_xl().font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text).child(t("A new home for YouTube"))))
+                .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
+                    .child(t("BBM-Tube is now 1-play")))
+                .child(div().text_sm().text_color(p.text2)
+                    .child(t("If you’ve updated, your subscriptions, playlists and watch history are still here. You can keep watching without signing in.")))
+                .child(div().text_sm().text_color(p.text2)
+                    .child(t("Open Search to find a video or channel, paste a link or go straight to your downloads. Select the microphone to search by voice.")))
+                .child(pill("welcome-start", Some("play"), "Start watching", cx).justify_center().h_11()
+                    .on_click(cx.listener(|this, _, _, cx| this.dismiss_dialog(cx))))
+                .into_any_element(),
             Dialog::SignIn => self.render_sign_in(cx),
             Dialog::WebSignIn => self.render_web_sign_in(cx),
             Dialog::SaveToPlaylist(v) => {
@@ -5943,10 +5982,7 @@ impl AppView {
                     .justify_center()
                     .bg(hsla(0., 0., 0., 0.5))
                     .occlude()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.dialog = None;
-                        cx.notify();
-                    }))
+                    .on_click(cx.listener(|this, _, _, cx| this.dismiss_dialog(cx)))
                     .child(
                         div()
                             .id("dialog")
@@ -6070,7 +6106,7 @@ impl Render for AppView {
         if std::mem::take(&mut self.rebuild_page) {
             crate::ui::slot::clear_slot(cx);
             self.page = build_page(&self.route, window, cx);
-            window.set_window_title(&format!("{} - BBM-Tube", self.route.title()));
+            window.set_window_title(&format!("{} - 1-play", self.route.title()));
         } else if std::mem::take(&mut self.reload_page) {
             // account changed: feeds that depend on it are rebuilt (the watch page keeps playing)
             if matches!(self.route, Route::Home | Route::Subscriptions | Route::Channels) {

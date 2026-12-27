@@ -788,12 +788,12 @@ pub fn copy_text_to_clipboard(text: String, cx: &mut App) {
     toast(cx, crate::i18n::t("Copied to clipboard"));
 }
 
-/// The BBM-Tube app logo.
+/// The 1-play app logo.
 pub fn logo(size: Pixels) -> Img {
     img("brand/logo.png").size(size).flex_none()
 }
 
-/// The "BBM-Tube" wordmark next to the logo.
+/// The "1-play" wordmark next to the logo.
 pub fn wordmark(cx: &App) -> Div {
     let p = pal(cx);
     div()
@@ -801,13 +801,13 @@ pub fn wordmark(cx: &App) -> Div {
         .items_baseline()
         .text_lg()
         .font_weight(FontWeight::BOLD)
-        .child(div().text_color(p.text).child("BBM-"))
-        .child(div().text_color(p.accent).child("Tube"))
+        .text_color(rgb(if p.dark { 0xffffff } else { 0x0b0b11 }))
+        .child("1-play")
 }
 
-/// "Premium" on violet glass, beside the app's name.
+/// "Premium" on rose glass, beneath the app's name.
 pub fn premium_badge(cx: &App) -> Div {
-    let (body, edge, ink) = if pal(cx).dark { (0x3f2369, 0x7d55c0, 0xf6f0ff) } else { (0xe8dbfd, 0xb48fee, 0x4a1f8f) };
+    let (body, edge, ink) = if pal(cx).dark { (0x482334, 0x905066, 0xffe6ee) } else { (0xffe5ed, 0xeab9c9, 0x772143) };
     div()
         .flex_none()
         .px_2()
