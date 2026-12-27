@@ -338,7 +338,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow BBM-Tube to install apps in Android's settings, then try again", release) }
+            }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow 1-play to install apps in Android's settings, then try again", release) }
             return
         }
         asked = false
@@ -628,7 +628,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val pct = (p * 100 + 0.5f).toInt().coerceIn(0, 100)
         val open = PendingIntent.getActivity(applicationContext, 78, Intent(Intent.ACTION_VIEW, Uri.parse(Notices.CENTRE), applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(applicationContext, Notices.PROGRESS).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (pct == 100) "Verifying BBM-Tube ${r.version}" else "Downloading BBM-Tube ${r.version}")
+            .setContentTitle(if (pct == 100) "Verifying 1-play ${r.version}" else "Downloading 1-play ${r.version}")
             .setContentText("$pct%  ·  ${r.apkSize * pct / 100 / 1_048_576} of ${r.apkSize / 1_048_576} MB")
             .setProgress(100, pct, pct == 0).setShowWhen(false)
             .setStyle(NotificationCompat.ProgressStyle().setProgress(pct).setProgressIndeterminate(pct == 0))
